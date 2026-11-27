@@ -1,0 +1,8 @@
+{
+  "vendor_between_group_gap": 0.07512840099446251,
+  "logreg_between_group_gap": 0.06835338573376083,
+  "logreg_ece": {
+    "African-American": 0.050727351322206266,
+    "Caucasian": 0.07317513569298739
+  }
+}
