@@ -1,0 +1,11 @@
+{
+  "model": "logreg_threshold_optimizer",
+  "selection_rate_diff": 0.028323269747880964,
+  "TPR_diff": 0.010336462398481183,
+  "FPR_diff": 0.006149045521292251,
+  "FNR_diff": 0.010336462398481183,
+  "PPV_diff": 0.1281465870506966,
+  "equalized_odds_difference": 0.010336462398481183,
+  "accuracy": 0.6376262626262627,
+  "balanced_accuracy": 0.6369147785804321
+}
