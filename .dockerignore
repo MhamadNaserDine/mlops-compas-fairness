@@ -1,0 +1,12 @@
+.venv/
+.git/
+.idea/
+__pycache__/
+*.pyc
+data/
+models/
+mlruns/
+mlartifacts/
+mlflow.db
+reports/
+model_card/MODEL_CARD.md
