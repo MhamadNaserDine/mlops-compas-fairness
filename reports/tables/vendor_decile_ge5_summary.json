@@ -1,0 +1,9 @@
+{
+  "model": "vendor_decile_ge5",
+  "selection_rate_diff": 0.21326763594155085,
+  "TPR_diff": 0.14081604504555667,
+  "FPR_diff": 0.20195484581497797,
+  "FNR_diff": 0.14081604504555673,
+  "PPV_diff": 0.025883741213893585,
+  "equalized_odds_difference": 0.20195484581497797
+}
