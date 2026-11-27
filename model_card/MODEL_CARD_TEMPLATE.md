@@ -5,7 +5,7 @@ All numbers are computed on the **test split** (n = $n_test) and generated autom
 by `src/compas_fairness/model_card.py`.
 
 ## 1. Model details
-- **Owner:** Mhamad Naser Dine, USJ – ESIB, MLOps course (Fall 2026), Project F1
+- **Owners:** Mhamad Naser Dine, Marwa Zeineddine and Ali Srour, USJ – ESIB, MLOps course (Fall 2026), Project F1
 - **Registered model:** `compas-risk`, **version $version**, alias **@champion** (MLflow run `$run_id`)
 - **Model:** logistic regression on `age`, `priors_count`, `c_charge_degree`
   (race is **not** a feature), followed by Fairlearn **ThresholdOptimizer**

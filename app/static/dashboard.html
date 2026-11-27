@@ -320,7 +320,7 @@ tr.split-row td .cell { color: var(--band-ink); }
 
     <!-- ===================== OVERVIEW ===================== -->
     <section class="page" data-page="overview" hidden>
-      <p class="small" id="ov-meta">Project F1, MLOps, USJ – ESIB, Fall 2026</p>
+      <p class="small" id="ov-meta">Project F1, MLOps, USJ – ESIB, Fall 2026. By Mhamad Naser Dine, Marwa Zeineddine and Ali Srour.</p>
       <h1 class="hero-title" style="margin-top:14px">Both were right.</h1>
       <p class="lede" style="margin-top:18px;font-size:17px">In 2016 ProPublica showed that the COMPAS risk score wrongly flagged Black defendants as high risk about twice as often as white defendants. The vendor answered that the score meant the same risk for both groups. This console reproduces both claims on the same data, shows why they cannot hold together, and lets you test what it costs to force one of them.</p>
       <div class="split">
@@ -529,7 +529,8 @@ tr.split-row td .cell { color: var(--band-ink); }
     </section>
 
     <footer class="page" style="padding-top:0;padding-bottom:40px">
-      <p class="small">Data: ProPublica, <i>Machine Bias</i> (2016), compas-scores-two-years.csv, github.com/propublica/compas-analysis. Test split, seed 42. Educational project: these models must not be used for any real decision about a person.</p>
+      <p class="small">Mhamad Naser Dine, Marwa Zeineddine and Ali Srour, MLOps project F1, USJ – ESIB, Fall 2026.</p>
+      <p class="small" style="margin-top:6px">Data: ProPublica, <i>Machine Bias</i> (2016), compas-scores-two-years.csv, github.com/propublica/compas-analysis. Test split, seed 42. Educational project: these models must not be used for any real decision about a person.</p>
     </footer>
   </main>
 </div>
@@ -634,7 +635,7 @@ tr.split-row td .cell { color: var(--band-ink); }
       ["#/card", "Model card", "Fairness section", "Definition, per-group results, mitigation and its cost."],
     ];
     $("#flow").innerHTML = steps.map(([href, step, big, v]) => `<a href="${href}"><span class="step">${step}</span><b>${big}</b><span class="v">${v}</span></a>`).join("");
-    $("#ov-meta").textContent = `Project F1, MLOps, USJ – ESIB, Fall 2026. Broward County, Florida, 2013–2014. Test split: ${te.find(r => r.group === "All").n} defendants (${te.find(r => r.group === AA).n} African-American, ${te.find(r => r.group === C).n} Caucasian).`;
+    $("#ov-meta").textContent = `Project F1, MLOps, USJ – ESIB, Fall 2026. By Mhamad Naser Dine, Marwa Zeineddine and Ali Srour. Broward County, Florida, 2013–2014. Test split: ${te.find(r => r.group === "All").n} defendants (${te.find(r => r.group === AA).n} African-American, ${te.find(r => r.group === C).n} Caucasian).`;
   }
 
   /* ---------- Audit ---------- */

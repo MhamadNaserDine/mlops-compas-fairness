@@ -4,7 +4,9 @@ version = "1.0.0"
 description = "Equalized odds vs calibration on COMPAS: fairness audit, ThresholdOptimizer mitigation, MLflow registry with a fairness gate, and an interactive dashboard."
 readme = "README.md"
 authors = [
-    { name = "Mhamad Naser Dine", email = "158051320+MhamadNaserDine@users.noreply.github.com" }
+    { name = "Mhamad Naser Dine", email = "158051320+MhamadNaserDine@users.noreply.github.com" },
+    { name = "Marwa Zeineddine" },
+    { name = "Ali Srour" },
 ]
 requires-python = ">=3.12"
 dependencies = [

@@ -7,7 +7,9 @@
 ![Fairlearn](https://img.shields.io/badge/fairness-Fairlearn-5C2D91)
 ![Docker](https://img.shields.io/badge/demo-Docker-2496ED?logo=docker&logoColor=white)
 
-MLOps final project (**Project F1**), USJ – ESIB, Fall 2026, by Mhamad Naser Dine.
+MLOps final project (**Project F1**), USJ – ESIB, Fall 2026.
+
+**Team:** Mhamad Naser Dine, Marwa Zeineddine and Ali Srour.
 
 A risk score helps judges decide on pre-trial release. In 2016 ProPublica showed that
 COMPAS wrongly flagged Black defendants as high risk about twice as often as white

@@ -1,7 +1,7 @@
 # The impossibility result in practice: COMPAS
 
 **Project F1, MLOps course (Fall 2026), USJ – ESIB**
-Mhamad Naser Dine · Repo: https://github.com/MhamadNaserDine/mlops-compas-fairness
+Mhamad Naser Dine, Marwa Zeineddine and Ali Srour · Repo: https://github.com/MhamadNaserDine/mlops-compas-fairness
 
 **Data:** ProPublica, *Machine Bias* (2016), `compas-scores-two-years.csv`,
 https://github.com/propublica/compas-analysis (no licence file; cited as source).
