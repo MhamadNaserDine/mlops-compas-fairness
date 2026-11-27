@@ -63,9 +63,11 @@ specific to the vendor's formula.
 ![LR calibration](figures/calibration_logreg.png)
 
 - **Vendor:** the observed recidivism rate rises with the decile in both groups and
-  the two curves are close (weighted gap between groups: **0.075**). Some middle
-  deciles differ (e.g. decile 3: 0.469 vs 0.289), but those bins are small and the
-  intervals are wide.
+  the two curves are close (weighted gap between groups: **0.075**).   Some middle deciles differ: at deciles 3–4, African-American defendants re-offend
+  *more* often than Caucasian defendants with the same score (0.469 vs 0.289 and
+  0.515 vs 0.343; intervals barely overlap), so there the score slightly
+  *under*-estimates African-American risk. These bins are small (70–101 people
+  per group) and the intervals are wide.
 - **Calibration of the label:** among people labelled high risk, **64.2%** of
   African-American and **61.6%** of Caucasian defendants re-offended (overlapping CIs).
 - **Own LR:** close to the diagonal in both groups (ECE **0.051** and **0.073**).
