@@ -9,7 +9,10 @@ Open: http://127.0.0.1:8000/          (dashboard application)
       http://127.0.0.1:8000/docs      (API documentation)
 Data source: ProPublica compas-analysis (2016).
 """
+import asyncio
 import json
+import os
+import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -51,6 +54,8 @@ async def lifespan(app: FastAPI):
         rules=dd.decision_rules(fair),
         versions=STATE["versions"],
     )
+    if os.environ.get("COMPAS_OPEN_BROWSER") == "1":   # set when run as a script
+        asyncio.get_running_loop().call_later(0.5, webbrowser.open, "http://127.0.0.1:8000")
     yield
     STATE.clear()
 
@@ -219,3 +224,12 @@ def registry():
         })
     versions.sort(key=lambda v: -v["version"])
     return {"name": REGISTERED_MODEL, "versions": versions}
+
+
+if __name__ == "__main__":
+    # Run the dashboard directly: python app/main.py (or PyCharm's Run button).
+    # The browser opens automatically once the models are loaded.
+    import uvicorn
+
+    os.environ["COMPAS_OPEN_BROWSER"] = "1"
+    uvicorn.run(app, host="127.0.0.1", port=8000)
