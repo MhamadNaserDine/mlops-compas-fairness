@@ -241,6 +241,31 @@ tr.split-row td .cell { color: var(--band-ink); }
 .md th, .md td { border-bottom: 1px solid var(--rule); padding: 6px 10px; text-align: left; white-space: nowrap; }
 .md th { color: var(--muted); }
 
+/* ---------- API console ---------- */
+.api-grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.ep-list { display: flex; flex-direction: column; gap: 4px; }
+.ep { display: grid; grid-template-columns: 52px 1fr; gap: 4px 10px; align-items: baseline; text-align: left; width: 100%;
+  background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 9px 10px; cursor: pointer; color: var(--ink); }
+.ep:hover { background: var(--bg); }
+.ep[aria-pressed="true"] { background: var(--bg); border-color: var(--rule); box-shadow: inset 3px 0 0 var(--ink); }
+.ep .path { font: 13px Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
+.ep .sum { grid-column: 2; font-size: 12.5px; color: var(--muted); }
+.method { font: 600 11px/1 var(--text); padding: 4px 0; border-radius: 4px; text-align: center; border: 1px solid; }
+.method.get { color: var(--pass); border-color: var(--pass); }
+.method.post { color: var(--aa); border-color: var(--aa); }
+.req-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; background: var(--bg); border-radius: 4px;
+  font: 14px Consolas, "Cascadia Mono", monospace; }
+.req-line .method { width: 52px; }
+.req-line input { font: inherit; width: 70px; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink); }
+pre.code { margin: 0; font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; background: var(--bg); color: var(--ink); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 12px 14px; overflow: auto; max-height: 440px; white-space: pre; }
+.resp-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+.code-status { font-weight: 600; }
+.code-status.ok { color: var(--pass); }
+.code-status.bad { color: var(--fail); }
+.field-label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin: 16px 0 6px; }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+
 /* tooltip, toast, errors */
 .tip { position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--paper); padding: 8px 10px; border-radius: 4px;
   font-size: 13px; line-height: 1.4; opacity: 0; transition: opacity 80ms; max-width: 250px; }
@@ -270,7 +295,7 @@ tr.split-row td .cell { color: var(--band-ink); }
   .status { display: none; }
   .page { padding: 26px 18px 70px; }
   .err-wrap { padding: 0 18px; }
-  .cols, .cols-35, .calc, .whatif, .split { grid-template-columns: minmax(0, 1fr); }
+  .cols, .cols-35, .calc, .whatif, .split, .api-grid { grid-template-columns: minmax(0, 1fr); }
   .divider { width: auto; height: 1px; margin: 0 30px; }
   .flow { grid-template-columns: minmax(0, 1fr); }
   .flow a + a { border-left: 0; border-top: 1px solid var(--rule); }
@@ -309,7 +334,7 @@ tr.split-row td .cell { color: var(--band-ink); }
       <div class="nav-group"><span>MLOps</span>
         <a href="#/registry">Model registry</a>
         <a href="#/card">Model card</a>
-        <a href="/docs" target="_blank" rel="noopener">API documentation <span aria-hidden="true">↗</span><span class="sr">(opens in a new tab)</span></a>
+        <a href="#/api">API console</a>
       </div>
     </nav>
     <div class="status" id="status" aria-live="polite"><span class="dot"></span><span id="status-text">Connecting to the API…</span></div>
@@ -516,6 +541,20 @@ tr.split-row td .cell { color: var(--band-ink); }
         <h3 style="margin-bottom:12px">All versions</h3>
         <div class="tbl-wrap" id="reg-table"></div>
         <p class="small" style="margin-top:10px">Full MLflow interface: run <code>uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000</code> and open <a href="http://127.0.0.1:5000" target="_blank" rel="noopener">127.0.0.1:5000</a>.</p>
+      </div>
+    </section>
+
+    <!-- ===================== API CONSOLE ===================== -->
+    <section class="page" data-page="api" hidden>
+      <div class="page-head">
+        <div><h1>API console</h1><p class="lede">The REST API that serves the registered models. Choose an endpoint, edit the request, and send it: the response comes from the live API. The dashboard itself is built on these same calls.</p></div>
+        <a class="btn" href="/docs" target="_blank" rel="noopener">Full documentation (Swagger) <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="api-grid">
+        <div class="panel"><h3 style="margin-bottom:10px">Endpoints</h3><div class="ep-list" id="ep-list"><p class="small">Loading…</p></div></div>
+        <div class="panel" style="margin-top:0">
+          <div id="ep-detail"><p class="empty">Choose an endpoint on the left.</p></div>
+        </div>
       </div>
     </section>
 
@@ -1092,10 +1131,95 @@ tr.split-row td .cell { color: var(--band-ink); }
     catch (e) { $("#card").innerHTML = `<p class="small">Could not load the model card (${esc(e.message)}).</p>`; }
   }
 
+  /* ---------- API console ---------- */
+  const API_EXAMPLES = {
+    "POST /predict": { age: 32, priors_count: 2, c_charge_degree: "F", race: "Caucasian" },
+    "POST /what-if": { age: 32, priors_count: 2, c_charge_degree: "F" },
+    "POST /api/predict-batch": { rows: [
+      { age: 32, priors_count: 2, c_charge_degree: "F", race: "African-American" },
+      { age: 32, priors_count: 2, c_charge_degree: "F", race: "Caucasian" },
+      { age: 55, priors_count: 0, c_charge_degree: "M", race: "Caucasian" } ] },
+  };
+  let OPS = [];
+  async function setupApi() {
+    try {
+      const spec = await (await api("/openapi.json")).json();
+      OPS = [];
+      Object.entries(spec.paths).forEach(([path, methods]) => Object.entries(methods).forEach(([m, op]) => {
+        OPS.push({ method: m.toUpperCase(), path, summary: op.summary || "", description: op.description || "",
+          params: (op.parameters || []).filter(p => p.in === "query").map(p => ({ name: p.name, def: p.schema && p.schema.default })),
+          hasBody: !!op.requestBody });
+      }));
+      const order = ["/api/health", "/predict", "/what-if", "/api/predict-batch", "/fairness", "/api/registry", "/api/sample", "/model-card"];
+      OPS.sort((a, b) => (order.indexOf(a.path) + 99) % 99 - (order.indexOf(b.path) + 99) % 99 || a.path.localeCompare(b.path));
+      $("#ep-list").innerHTML = OPS.map((o, i) => `<button type="button" class="ep" data-ep="${i}" aria-pressed="false">
+        <span class="method ${o.method.toLowerCase()}">${o.method}</span><span class="path">${esc(o.path)}</span><span class="sum">${esc(o.summary)}</span></button>`).join("");
+      $$("#ep-list .ep").forEach(b => b.addEventListener("click", () => selectOp(+b.dataset.ep)));
+      if (OPS.length) selectOp(0);
+    } catch (e) { $("#ep-list").innerHTML = `<p class="small">Could not read the API description (${esc(e.message)}).</p>`; }
+  }
+  function curlFor(o, url, body) {
+    const full = location.origin + url;
+    let c = `curl -X ${o.method} "${full}"`;
+    if (body != null) c += ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(body)}'`;
+    return c;
+  }
+  function selectOp(i) {
+    const o = OPS[i];
+    $$("#ep-list .ep").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.ep === i)));
+    const key = `${o.method} ${o.path}`;
+    const example = API_EXAMPLES[key];
+    const desc = o.description.split("\n")[0];
+    $("#ep-detail").innerHTML = `
+      <h2>${esc(o.summary || o.path)}</h2>${desc ? `<p class="small" style="margin:4px 0 14px">${esc(desc)}</p>` : '<div style="height:14px"></div>'}
+      <div class="req-line"><span class="method ${o.method.toLowerCase()}">${o.method}</span><span>${esc(o.path)}</span>
+        ${o.params.map(p => `<label class="small">${esc(p.name)} = <input data-param="${esc(p.name)}" value="${p.def ?? ""}"></label>`).join("")}</div>
+      ${o.hasBody ? `<div class="field-label"><span>Request body (JSON)</span><button type="button" class="btn small" id="api-reset">Reset example</button></div>
+        <textarea id="api-body" spellcheck="false" style="min-height:${key.includes("batch") ? 230 : 130}px"></textarea>` : ""}
+      <div class="btn-row" style="margin-top:14px;align-items:center"><button type="button" class="btn primary" id="api-send">Send request</button>
+        <span class="small" id="api-err" aria-live="polite"></span></div>
+      <div class="field-label"><span>curl</span><button type="button" class="btn small" id="api-copy">Copy</button></div>
+      <pre class="code" id="api-curl"></pre>
+      <div id="api-resp"></div>`;
+    const bodyEl = $("#api-body");
+    const resetBody = () => { if (bodyEl) bodyEl.value = JSON.stringify(example ?? {}, null, 2); };
+    resetBody();
+    const buildUrl = () => {
+      const q = $$("#ep-detail [data-param]").filter(x => x.value !== "").map(x => `${encodeURIComponent(x.dataset.param)}=${encodeURIComponent(x.value)}`).join("&");
+      return o.path + (q ? "?" + q : "");
+    };
+    const parseBody = () => { if (!bodyEl) return null; return JSON.parse(bodyEl.value || "{}"); };
+    const refreshCurl = () => { let b = null; try { b = parseBody(); } catch { b = "…"; } $("#api-curl").textContent = curlFor(o, buildUrl(), b); };
+    refreshCurl();
+    if (bodyEl) bodyEl.addEventListener("input", refreshCurl);
+    $$("#ep-detail [data-param]").forEach(x => x.addEventListener("input", refreshCurl));
+    if ($("#api-reset")) $("#api-reset").addEventListener("click", () => { resetBody(); refreshCurl(); });
+    $("#api-copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#api-curl").textContent); toast("curl command copied"); } catch { toast("Select the text to copy it"); } });
+    $("#api-send").addEventListener("click", async () => {
+      let body = null; $("#api-err").textContent = "";
+      try { body = parseBody(); } catch (e) { $("#api-err").textContent = `The body is not valid JSON: ${e.message}`; return; }
+      const btn = $("#api-send"); btn.disabled = true;
+      const t0 = performance.now();
+      try {
+        const res = await fetch(buildUrl(), { method: o.method, headers: body != null ? { "Content-Type": "application/json" } : {}, body: body != null ? JSON.stringify(body) : undefined });
+        const ms = Math.round(performance.now() - t0);
+        const text = await res.text();
+        let pretty = text; try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch { }
+        const okc = res.status < 400;
+        $("#api-resp").innerHTML = `<div class="field-label" style="margin-top:20px"><span>Response</span></div>
+          <div class="resp-meta"><span class="code-status ${okc ? "ok" : "bad"}">${res.status} ${esc(res.statusText || (okc ? "OK" : "Error"))}</span>
+          <span>${ms} ms</span><span>${(new Blob([text]).size / 1024).toFixed(1)} KB</span><span>${esc(res.headers.get("content-type") || "")}</span></div>
+          <pre class="code" id="api-out"></pre>`;
+        $("#api-out").textContent = pretty;
+      } catch (e) { $("#api-err").textContent = `Request failed: ${e.message}`; }
+      finally { btn.disabled = false; }
+    });
+  }
+
   /* ---------- Router ---------- */
   const ready = {};
-  const PAGES = ["overview", "audit", "calibration", "mitigation", "lab", "score", "batch", "registry", "card"];
-  const TITLES = { overview: "Overview", audit: "Audit", calibration: "Calibration", mitigation: "Mitigation", lab: "Threshold lab", score: "Score a defendant", batch: "Batch scoring", registry: "Model registry", card: "Model card" };
+  const PAGES = ["overview", "audit", "calibration", "mitigation", "lab", "score", "batch", "registry", "card", "api"];
+  const TITLES = { overview: "Overview", audit: "Audit", calibration: "Calibration", mitigation: "Mitigation", lab: "Threshold lab", score: "Score a defendant", batch: "Batch scoring", registry: "Model registry", card: "Model card", api: "API console" };
   let auditModel = "vendor_decile_ge5", calKind = "vendor";
   function show(page) {
     if (!PAGES.includes(page)) page = "overview";
@@ -1114,6 +1238,7 @@ tr.split-row td .cell { color: var(--band-ink); }
       if (page === "batch") setupBatch();
       if (page === "registry") loadRegistry();
       if (page === "card") loadCard();
+      if (page === "api") setupApi();
     } else if (page === "mitigation") rail($("#rules-rail"), {});
     window.scrollTo(0, 0);
   }

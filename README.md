@@ -98,6 +98,7 @@ During development, `uv run uvicorn app.main:app --reload` restarts the server o
 | Batch scoring | score a CSV of up to 5,000 defendants with both versions; download the results |
 | Model registry | every version of `compas-risk` from MLflow, with aliases and fairness tags |
 | Model card | the generated model card |
+| API console | every endpoint with an editable request, live response, timing and a ready-to-copy `curl` command |
 
 API endpoints: `GET /api/health`, `POST /predict`, `POST /what-if`, `POST /api/predict-batch`,
 `GET /fairness`, `GET /api/registry`, `GET /api/sample`, `GET /model-card`.
