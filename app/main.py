@@ -206,6 +206,10 @@ def sample(n: int = Query(25, ge=1, le=500)):
 def registry():
     """All versions of the registered model, with aliases and fairness tags (live from MLflow)."""
     client = MlflowClient()
+    # Aliases live on the registered model ({alias: version}); search results don't include them
+    aliases: dict[int, list[str]] = {}
+    for alias, ver in (client.get_registered_model(REGISTERED_MODEL).aliases or {}).items():
+        aliases.setdefault(int(ver), []).append(alias)
     versions = []
     for mv in client.search_model_versions(f"name='{REGISTERED_MODEL}'"):
         try:
@@ -214,7 +218,7 @@ def registry():
             run_name = None
         versions.append({
             "version": int(mv.version),
-            "aliases": list(getattr(mv, "aliases", None) or []),
+            "aliases": sorted(aliases.get(int(mv.version), [])),
             "run_id": mv.run_id,
             "run_name": run_name,
             "created": mv.creation_timestamp,
