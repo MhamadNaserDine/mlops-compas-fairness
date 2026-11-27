@@ -58,6 +58,7 @@ button { font: inherit; }
 .nav a { text-decoration: none; color: var(--muted); padding: 7px 10px; border-radius: 6px; font-size: 14px; }
 .nav a:hover { background: var(--bg); color: var(--ink); }
 .nav a[aria-current="page"] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .status { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
 .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin-right: 8px; vertical-align: 1px; }
 .status.ok .dot { background: var(--pass); }
@@ -308,7 +309,7 @@ tr.split-row td .cell { color: var(--band-ink); }
       <div class="nav-group"><span>MLOps</span>
         <a href="#/registry">Model registry</a>
         <a href="#/card">Model card</a>
-        <a href="/docs">API documentation</a>
+        <a href="/docs" target="_blank" rel="noopener">API documentation <span aria-hidden="true">↗</span><span class="sr">(opens in a new tab)</span></a>
       </div>
     </nav>
     <div class="status" id="status" aria-live="polite"><span class="dot"></span><span id="status-text">Connecting to the API…</span></div>
