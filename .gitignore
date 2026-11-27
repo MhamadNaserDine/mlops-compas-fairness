@@ -1,0 +1,20 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Data (downloaded by the pipeline, not committed)
+data/raw/*.csv
+data/processed/*.csv
+
+# MLflow local store
+mlruns/
+mlartifacts/
+mlflow.db
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
