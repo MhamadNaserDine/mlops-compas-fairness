@@ -1,0 +1,9 @@
+{
+  "model": "logreg",
+  "selection_rate_diff": 0.2472997939611835,
+  "TPR_diff": 0.2116865309566502,
+  "FPR_diff": 0.19837555066079293,
+  "FNR_diff": 0.21168653095665013,
+  "PPV_diff": 0.01890352798463457,
+  "equalized_odds_difference": 0.2116865309566502
+}

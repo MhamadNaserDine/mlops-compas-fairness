@@ -12,6 +12,7 @@ DATA_PROCESSED = PROJECT_ROOT / "data" / "processed"
 FIGURES_DIR = PROJECT_ROOT / "reports" / "figures"
 TABLES_DIR = PROJECT_ROOT / "reports" / "tables"
 MODEL_CARD_DIR = PROJECT_ROOT / "model_card"
+MODELS_DIR = PROJECT_ROOT / "models"
 
 # Data source: ProPublica, "Machine Bias" (2016)
 RAW_CSV_URL = (
