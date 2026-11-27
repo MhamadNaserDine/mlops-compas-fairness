@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Both were right: COMPAS fairness console</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #eef1f5;
+  --paper: #ffffff;
+  --ink: #18202c;
+  --muted: #566073;
+  --faint: #8a93a3;
+  --rule: #d6dce5;
+  --empty: #e3e8ef;
+  --aa: #257de0;
+  --c: #f47230;
+  --pass: #1d7a4b;
+  --fail: #b2372b;
+  --band: #18202c;
+  --band-ink: #eef1f5;
+  --band-muted: #a7b0c0;
+  --band-rule: #343e4f;
+  --display: "Bahnschrift", "DIN Alternate", "DIN Next", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --text: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #12161d; --paper: #1a2029; --ink: #e7ebf1; --muted: #9ba5b6; --faint: #6e7889;
+    --rule: #2c3441; --empty: #29313d; --aa: #338ced; --c: #e76624; --pass: #45b07b; --fail: #e06a5c;
+    --band: #0b0e13; --band-ink: #e7ebf1; --band-muted: #8f99aa; --band-rule: #2a3240;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--text); font-variant-numeric: tabular-nums; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--aa); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+p { margin: 0; }
+button { font: inherit; }
+.num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+.lede { color: var(--muted); max-width: 66ch; }
+.small { font-size: 13px; color: var(--muted); }
+
+/* ---------- App shell ---------- */
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--paper); border-right: 1px solid var(--rule);
+  padding: 26px 16px 20px; display: flex; flex-direction: column; gap: 22px; }
+.brand { padding: 0 10px; }
+.brand b { display: block; font-family: var(--display); font-size: 24px; line-height: 1; font-stretch: 85%; }
+.brand span { display: block; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.nav { display: flex; flex-direction: column; gap: 18px; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group > span { font-size: 12px; color: var(--faint); padding: 0 10px 4px; }
+.nav a { text-decoration: none; color: var(--muted); padding: 7px 10px; border-radius: 6px; font-size: 14px; }
+.nav a:hover { background: var(--bg); color: var(--ink); }
+.nav a[aria-current="page"] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
+.status { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+.status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin-right: 8px; vertical-align: 1px; }
+.status.ok .dot { background: var(--pass); }
+.status.down .dot { background: var(--fail); }
+.status b { color: var(--ink); font-weight: 600; }
+
+main { min-width: 0; }
+.page { max-width: 1180px; padding: 40px 44px 90px; }
+.page[hidden] { display: none; }
+.page-head { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-end; justify-content: space-between; margin-bottom: 26px; }
+.page-head h1 { font-size: 40px; line-height: 1; font-stretch: 88%; }
+.page-head .lede { margin-top: 10px; }
+.panel { background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 24px 26px; }
+.panel + .panel, .stack > * + *, .band + .panel, .cols + .panel, .cols-35 + .panel { margin-top: 22px; }
+.err-wrap { padding: 0 44px; max-width: 1180px; }
+.err-wrap .error { margin: 24px 0 0; }
+svg text.halo { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.panel h2 { font-size: 22px; font-stretch: 90%; }
+.panel h3 { font-size: 17px; font-stretch: 92%; }
+.panel-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+.cols-35 { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; align-items: start; }
+
+/* controls */
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; flex-wrap: wrap; }
+.seg button { font-size: 14px; color: var(--muted); background: transparent; border: 0; padding: 8px 14px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+  border-radius: 6px; padding: 8px 14px; font-size: 14px; cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.ctrl { margin-top: 18px; }
+.ctrl:first-child { margin-top: 0; }
+.ctrl label, .ctrl .lbl { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.ctrl output { color: var(--ink); font-family: var(--display); font-size: 17px; }
+input[type="range"] { width: 100%; accent-color: var(--ink); }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--ink); }
+textarea { width: 100%; min-height: 170px; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; resize: vertical; }
+
+/* legend + markers */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.key.aa i { background: var(--aa); }
+.key.c i { background: var(--c); border-radius: 50%; }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.data th, table.data td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.data th.l, table.data td.l { text-align: left; }
+table.data thead th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--paper); }
+table.data td small { color: var(--faint); }
+table.data tr.hl td { background: rgba(244, 114, 48, 0.08); }
+.scroll-y { max-height: 440px; overflow: auto; border: 1px solid var(--rule); border-radius: 4px; }
+
+/* pills + gate */
+.pill { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--rule); color: var(--muted); }
+.pill.champion { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.gate { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.gate.pass { color: var(--pass); }
+.gate.fail { color: var(--fail); }
+.gate svg { width: 14px; height: 14px; }
+.yes { font-weight: 600; }
+.no { color: var(--muted); }
+
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font-family: var(--text); fill: var(--muted); font-size: 12px; }
+svg .grid line { stroke: var(--rule); stroke-dasharray: 2 4; }
+svg .vlabel { fill: var(--ink); font-family: var(--display); font-size: 14px; }
+.scroll-x { overflow-x: auto; overflow-y: hidden; }
+.scroll-x > svg { min-width: 620px; }
+
+/* ---------- Overview ---------- */
+.hero-title { font-size: clamp(48px, 8vw, 104px); line-height: 0.92; font-stretch: 85%; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); margin-top: 34px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 4px; }
+.claim { padding: 30px 30px 30px; }
+.claim h2 { font-size: 24px; font-stretch: 90%; }
+.claim .q { color: var(--muted); margin: 6px 0 22px; max-width: 40ch; }
+.arrays { display: flex; gap: 22px 28px; flex-wrap: wrap; }
+.array { margin: 0; width: 176px; }
+.array figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.array figcaption .big { display: block; font-family: var(--display); font-size: 32px; line-height: 1.05; color: var(--ink); }
+.grid100 { display: grid; grid-template-columns: repeat(10, 13px); gap: 3px; }
+.grid100 i { width: 13px; height: 13px; border-radius: 2px; background: var(--empty); }
+.grid100.aa i.on { background: var(--aa); }
+.grid100.c i.on { background: var(--c); border-radius: 50%; }
+.divider { width: 1px; background: var(--rule); position: relative; }
+.divider span { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 999px; padding: 6px 12px; font-family: var(--display); font-size: 15px; white-space: nowrap; }
+.verdict-line { padding: 16px 30px; border-top: 1px solid var(--rule); grid-column: 1 / -1; color: var(--muted); }
+.verdict-line b { color: var(--ink); }
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 22px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+.flow a { display: block; text-decoration: none; padding: 18px 18px 20px; position: relative; }
+.flow a + a { border-left: 1px solid var(--rule); }
+.flow a:hover { background: var(--bg); }
+.flow .step { font-size: 12px; color: var(--faint); }
+.flow b { display: block; font-family: var(--display); font-size: 19px; font-weight: 600; margin: 2px 0 6px; }
+.flow span.v { display: block; font-size: 13px; color: var(--muted); }
+
+/* ---------- Audit ---------- */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 34px; align-items: start; }
+.formula { font-family: var(--display); font-size: clamp(14px, 1.5vw, 18px); white-space: nowrap; overflow-x: auto; line-height: 1.5;
+  padding: 12px 16px; border-left: 3px solid var(--ink); background: var(--bg); border-radius: 0 4px 4px 0; margin-bottom: 18px; }
+.formula small { white-space: normal; display: block; font-family: var(--text); font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.bars .row { display: grid; grid-template-columns: 150px 1fr 60px; align-items: center; gap: 14px; margin: 12px 0; }
+.bars .who { font-size: 14px; }
+.bars .who small { display: block; color: var(--faint); font-size: 12px; }
+.bars .track { height: 24px; background: var(--empty); border-radius: 3px; position: relative; overflow: hidden; }
+.bars .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; transition: width 200ms ease; }
+.bars .fill.aa { background: var(--aa); }
+.bars .fill.c { background: var(--c); }
+.bars .val { font-family: var(--display); font-size: 21px; text-align: right; }
+.calc-out { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.calc-out b { color: var(--ink); }
+
+/* ---------- Lab ---------- */
+.readout { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border: 1px solid var(--rule); border-radius: 4px; margin-bottom: 18px; }
+.readout div { padding: 12px 14px; }
+.readout div + div { border-left: 1px solid var(--rule); }
+.readout span { display: block; font-size: 12.5px; color: var(--muted); }
+.readout b { display: block; font-family: var(--display); font-size: 26px; font-weight: 500; line-height: 1.15; }
+.readout b.pass { color: var(--pass); }
+.readout b.fail { color: var(--fail); }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+.presets .btn { justify-content: center; text-align: center; padding: 8px 10px; }
+.note { font-size: 13px; color: var(--muted); margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
+
+/* ---------- Score (dark band panel) ---------- */
+.band { background: var(--band); color: var(--band-ink); border-radius: 4px; padding: 30px 30px 32px; }
+.band .lede, .band .small { color: var(--band-muted); }
+.band h2 { font-size: 28px; font-stretch: 88%; }
+.whatif { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 40px; margin-top: 24px; }
+.band .ctrl label, .band .ctrl .lbl { color: var(--band-muted); }
+.band .ctrl output { color: var(--band-ink); }
+.band input[type="range"] { accent-color: var(--band-ink); }
+.band .seg { border-color: var(--band-rule); }
+.band .seg button { color: var(--band-muted); }
+.band .seg button + button { border-left-color: var(--band-rule); }
+.band .seg button[aria-pressed="true"] { background: var(--band-ink); color: var(--band); }
+.band .btn { background: transparent; color: var(--band-ink); border-color: var(--band-rule); }
+.band .btn.primary { background: var(--band-ink); color: var(--band); border-color: var(--band-ink); }
+.prob { display: flex; align-items: baseline; gap: 14px; }
+.prob .num { font-size: 70px; line-height: 1; }
+.prob span { color: var(--band-muted); max-width: 26ch; font-size: 13.5px; }
+.band svg text { fill: var(--band-muted); }
+.band svg .vlabel { fill: var(--band-ink); }
+.matrix { width: 100%; border-collapse: collapse; margin-top: 20px; }
+.matrix th, .matrix td { text-align: left; padding: 12px 10px; border-top: 1px solid var(--band-rule); vertical-align: middle; }
+.matrix thead th { border-top: 0; color: var(--band-muted); font-weight: 400; font-size: 13.5px; }
+.matrix tbody th { font-weight: 400; font-size: 13.5px; color: var(--band-muted); width: 40%; }
+.matrix tbody th b { display: block; color: var(--band-ink); font-weight: 600; font-size: 14.5px; }
+.cell { white-space: nowrap; display: inline-flex; align-items: center; gap: 9px; font-family: var(--display); font-size: 19px; }
+.cell .mk { width: 13px; height: 13px; display: inline-block; border: 2px solid var(--band-muted); border-radius: 50%; }
+.cell.high .mk { background: var(--band-ink); border-color: var(--band-ink); }
+.cell.low { color: var(--band-muted); }
+tr.split-row td { background: rgba(244, 114, 48, 0.12); }
+tr.split-row td .cell { color: var(--band-ink); }
+.callout { margin-top: 18px; font-size: 15px; min-height: 48px; }
+.callout b { color: var(--band-ink); }
+.callout.muted { color: var(--band-muted); }
+
+/* ---------- Model card ---------- */
+.md { max-width: 860px; }
+.md h1 { font-size: 30px; margin: 0 0 12px; font-stretch: 88%; }
+.md h2 { font-size: 22px; margin: 30px 0 10px; font-stretch: 90%; }
+.md h3 { font-size: 17px; margin: 22px 0 8px; }
+.md p, .md ul, .md blockquote { margin: 0 0 12px; }
+.md ul { padding-left: 22px; }
+.md li { margin: 3px 0; }
+.md code { font: 13px Consolas, "Cascadia Mono", monospace; background: var(--bg); padding: 1px 5px; border-radius: 3px; }
+.md blockquote { border-left: 3px solid var(--rule); padding-left: 14px; color: var(--muted); }
+.md table { border-collapse: collapse; margin: 6px 0 16px; font-size: 13px; display: block; overflow-x: auto; }
+.md th, .md td { border-bottom: 1px solid var(--rule); padding: 6px 10px; text-align: left; white-space: nowrap; }
+.md th { color: var(--muted); }
+
+/* tooltip, toast, errors */
+.tip { position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--paper); padding: 8px 10px; border-radius: 4px;
+  font-size: 13px; line-height: 1.4; opacity: 0; transition: opacity 80ms; max-width: 250px; }
+.tip.on { opacity: 1; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 6px;
+  font-size: 14px; transform: translateY(16px); opacity: 0; transition: opacity 160ms, transform 160ms; pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.error { padding: 14px 16px; border: 1px solid var(--fail); border-radius: 4px; color: var(--ink); background: var(--paper); margin-bottom: 18px; }
+.error[hidden] { display: none; }
+.empty { padding: 26px; text-align: center; color: var(--muted); border: 1px dashed var(--rule); border-radius: 4px; }
+
+@media (max-width: 1100px) {
+  .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flow a:nth-child(4) { border-left: 0; }
+  .flow a:nth-child(n+4) { border-top: 1px solid var(--rule); }
+  .readout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .readout div:nth-child(4) { border-left: 0; }
+  .readout div:nth-child(n+4) { border-top: 1px solid var(--rule); }
+}
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; height: auto; padding: 16px 14px 10px; gap: 12px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .nav { flex-direction: row; overflow-x: auto; gap: 4px; }
+  .nav-group { flex-direction: row; gap: 2px; }
+  .nav-group > span { display: none; }
+  .nav a { white-space: nowrap; }
+  .status { display: none; }
+  .page { padding: 26px 18px 70px; }
+  .err-wrap { padding: 0 18px; }
+  .cols, .cols-35, .calc, .whatif, .split { grid-template-columns: minmax(0, 1fr); }
+  .divider { width: auto; height: 1px; margin: 0 30px; }
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .flow a + a { border-left: 0; border-top: 1px solid var(--rule); }
+  .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readout div + div { border-left: 0; }
+  .readout div:nth-child(even) { border-left: 1px solid var(--rule); }
+  .readout div:nth-child(n+3) { border-top: 1px solid var(--rule); }
+}
+@media (max-width: 520px) {
+  .claim, .panel, .band { padding: 20px 18px; }
+  .bars .row { grid-template-columns: 105px 1fr 50px; }
+  .prob .num { font-size: 54px; }
+  .cell { font-size: 15px; gap: 6px; }
+  .matrix th, .matrix td { padding: 10px 5px; }
+  .page-head h1 { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><b>Both were right</b><span>COMPAS fairness console</span></div>
+    <nav class="nav" aria-label="Sections">
+      <div class="nav-group"><span>Results</span>
+        <a href="#/overview">Overview</a>
+        <a href="#/audit">Audit</a>
+        <a href="#/calibration">Calibration</a>
+        <a href="#/mitigation">Mitigation</a>
+      </div>
+      <div class="nav-group"><span>Tools</span>
+        <a href="#/lab">Threshold lab</a>
+        <a href="#/score">Score a defendant</a>
+        <a href="#/batch">Batch scoring</a>
+      </div>
+      <div class="nav-group"><span>MLOps</span>
+        <a href="#/registry">Model registry</a>
+        <a href="#/card">Model card</a>
+        <a href="/docs">API documentation</a>
+      </div>
+    </nav>
+    <div class="status" id="status" aria-live="polite"><span class="dot"></span><span id="status-text">Connecting to the API…</span></div>
+  </aside>
+
+  <main id="main">
+    <div class="err-wrap"><div class="error" id="error" role="alert" hidden></div></div>
+
+    <!-- ===================== OVERVIEW ===================== -->
+    <section class="page" data-page="overview" hidden>
+      <p class="small" id="ov-meta">Project F1, MLOps, USJ – ESIB, Fall 2026</p>
+      <h1 class="hero-title" style="margin-top:14px">Both were right.</h1>
+      <p class="lede" style="margin-top:18px;font-size:17px">In 2016 ProPublica showed that the COMPAS risk score wrongly flagged Black defendants as high risk about twice as often as white defendants. The vendor answered that the score meant the same risk for both groups. This console reproduces both claims on the same data, shows why they cannot hold together, and lets you test what it costs to force one of them.</p>
+      <div class="split">
+        <div class="claim">
+          <h2>ProPublica measured mistakes</h2>
+          <p class="q">Of 100 defendants who did <em>not</em> re-offend, how many did the vendor score label high risk?</p>
+          <div class="arrays" id="arrays-fpr"></div>
+        </div>
+        <div class="divider" aria-hidden="true"><span id="divider-label">vs</span></div>
+        <div class="claim">
+          <h2>Northpointe measured meaning</h2>
+          <p class="q">Of 100 defendants the score labelled high risk, how many actually re-offended?</p>
+          <div class="arrays" id="arrays-ppv"></div>
+        </div>
+        <p class="verdict-line" id="verdict-line"></p>
+      </div>
+      <h2 style="font-size:22px;margin-top:40px">The pipeline behind these numbers</h2>
+      <nav class="flow" id="flow" aria-label="Pipeline"></nav>
+    </section>
+
+    <!-- ===================== AUDIT ===================== -->
+    <section class="page" data-page="audit" hidden>
+      <div class="page-head">
+        <div><h1>Audit</h1><p class="lede">Error rates and calibration of the label, per group, on the test split. Choose a model.</p></div>
+        <div class="seg" role="group" aria-label="Model" id="audit-model">
+          <button type="button" data-m="vendor_decile_ge5" aria-pressed="true">Vendor score</button>
+          <button type="button" data-m="logreg" aria-pressed="false">Own LR</button>
+          <button type="button" data-m="logreg_threshold_optimizer" aria-pressed="false">LR + ThresholdOptimizer</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2 id="audit-title"></h2><p class="small" id="audit-gate"></p></div>
+          <div class="legend"><span class="key aa"><i></i><span class="lg-aa">African-American</span></span><span class="key c"><i></i><span class="lg-c">Caucasian</span></span></div>
+        </div>
+        <div id="audit-chart"></div>
+        <p class="small" style="margin-top:6px">Whiskers are 95% bootstrap confidence intervals. The number on the right is the gap between the groups. Hover a marker for details.</p>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:12px">Per-group numbers</h3>
+        <div class="tbl-wrap" id="audit-table"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Why one score cannot satisfy both</h2>
+          <p class="lede" style="margin-top:6px">For each group the false positive rate depends on the base rate p, the meaning of the label (PPV) and the miss rate (FNR). Keep PPV and FNR equal for both groups, as calibration asks, and the FPRs must differ whenever the base rates differ (Chouldechova, 2017).</p></div></div>
+        <div class="calc">
+          <div>
+            <div class="formula">FPR = p / (1 − p) × (1 − PPV) / PPV × (1 − FNR)<small>p: share who re-offend in the group. Same PPV and FNR for both groups.</small></div>
+            <div class="ctrl"><label for="s-ppv">PPV, share of high-risk labels that re-offend <output id="o-ppv">0.63</output></label>
+              <input type="range" id="s-ppv" min="0.40" max="0.90" step="0.01" value="0.63"></div>
+            <div class="ctrl"><label for="s-fnr">FNR, share of re-offenders labelled low risk <output id="o-fnr">0.38</output></label>
+              <input type="range" id="s-fnr" min="0.05" max="0.70" step="0.01" value="0.38"></div>
+            <label class="check" style="margin-top:16px"><input type="checkbox" id="s-equal"><span>Give both groups the same base rate <span id="pooled-label"></span></span></label>
+          </div>
+          <div><div class="bars" id="calc-bars"></div><p class="calc-out" id="calc-out" aria-live="polite"></p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== CALIBRATION ===================== -->
+    <section class="page" data-page="calibration" hidden>
+      <div class="page-head">
+        <div><h1>Calibration</h1><p class="lede">Within each score bin, the share who re-offended. When the two lines travel together, a score means the same thing whatever the defendant's race.</p></div>
+        <div class="seg" role="group" aria-label="Score">
+          <button type="button" data-cal="vendor" aria-pressed="true">Vendor decile score</button>
+          <button type="button" data-cal="logreg" aria-pressed="false">Own logistic regression</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2 id="cal-title">Observed re-offence rate per score bin</h2>
+          <div class="legend"><span class="key aa"><i></i><span class="lg-aa">African-American</span></span><span class="key c"><i></i><span class="lg-c">Caucasian</span></span></div></div>
+        <div id="cal-chart" class="scroll-x"></div>
+        <p class="small" id="cal-note" style="margin-top:8px"></p>
+      </div>
+      <div class="panel">
+        <h3>Calibration of the decision</h3>
+        <p class="small" style="margin:4px 0 12px">Observed re-offence rate among people given each label. A calibrated decision means the same in both columns.</p>
+        <div class="tbl-wrap" id="labelcal-table"></div>
+      </div>
+    </section>
+
+    <!-- ===================== MITIGATION ===================== -->
+    <section class="page" data-page="mitigation" hidden>
+      <div class="page-head"><div><h1>Mitigation</h1><p class="lede">Fairlearn's ThresholdOptimizer keeps the logistic regression but gives each group its own cut-off so that error rates match (equalized odds). Before and after, on the test split.</p></div></div>
+      <div class="panel">
+        <div class="panel-head"><h2>What changed, and what it cost</h2>
+          <div class="legend"><span class="key aa"><i></i>African-American</span><span class="key c"><i></i>Caucasian</span></div></div>
+        <div class="cols" id="slopes" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      </div>
+      <div class="panel">
+        <h2>The decision rules it learned</h2>
+        <p class="small" style="margin:4px 0 8px">Where each group's cut-off sits on the model's probability scale. Hover a cut-off for the exact rule.</p>
+        <div id="rules-rail"></div>
+      </div>
+    </section>
+
+    <!-- ===================== THRESHOLD LAB ===================== -->
+    <section class="page" data-page="lab" hidden>
+      <div class="page-head"><div><h1>Threshold lab</h1><p class="lede">Set your own cut-off for each group and watch every metric recompute on the 1,584 test defendants. Try to make both gaps small at once.</p></div></div>
+      <div class="cols-35">
+        <div class="panel">
+          <h3 style="margin-bottom:16px">Your policy</h3>
+          <div class="ctrl"><label for="t-aa"><span><span class="key aa"><i></i></span> African-American cut-off</span><output id="o-taa">0.50</output></label>
+            <input type="range" id="t-aa" min="0.20" max="0.80" step="0.01" value="0.50"></div>
+          <div class="ctrl"><label for="t-c"><span><span class="key c"><i></i></span> Caucasian cut-off</span><output id="o-tc">0.50</output></label>
+            <input type="range" id="t-c" min="0.20" max="0.80" step="0.01" value="0.50"></div>
+          <label class="check" style="margin-top:16px"><input type="checkbox" id="t-link"><span>Same cut-off for both groups</span></label>
+          <div class="presets" id="presets"></div>
+          <p class="note">High risk means the logistic regression probability is at or above the group's cut-off. The registered champion also randomizes some decisions; the lab uses fixed cut-offs only, so its numbers differ slightly from the champion's.</p>
+        </div>
+        <div class="stack" style="min-width:0">
+          <div class="panel">
+            <div class="readout" id="lab-readout"></div>
+            <div class="tbl-wrap" id="lab-table"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h3>Every pair of cut-offs, and where yours lands</h3>
+              <p class="small" style="margin-top:4px">Each dot is one policy (3,721 pairs from 0.20 to 0.80). The stronger the dot, the more accurate the policy. The dashed line is the promotion gate; diamonds are the registered versions.</p></div></div>
+            <div id="lab-frontier" class="scroll-x"></div>
+            <p class="small" id="lab-frontier-note" style="margin-top:8px"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SCORE ===================== -->
+    <section class="page" data-page="score" hidden>
+      <div class="page-head"><div><h1>Score a defendant</h1><p class="lede">Live predictions from the two registered versions. Race is not an input to the model, so the risk score is identical for both groups; only the champion's cut-off depends on race.</p></div></div>
+      <div class="band">
+        <h2>One person, two verdicts</h2>
+        <div class="whatif">
+          <div>
+            <div class="ctrl"><label for="w-age">Age <output id="o-age">32</output></label><input type="range" id="w-age" min="18" max="70" step="1" value="32"></div>
+            <div class="ctrl"><label for="w-priors">Prior offences <output id="o-priors">2</output></label><input type="range" id="w-priors" min="0" max="20" step="1" value="2"></div>
+            <div class="ctrl"><span class="lbl">Charge</span>
+              <div class="seg" role="group" aria-label="Charge degree">
+                <button type="button" data-charge="F" aria-pressed="true">Felony</button>
+                <button type="button" data-charge="M" aria-pressed="false">Misdemeanor</button>
+              </div></div>
+            <div class="btn-row" style="margin-top:24px"><button type="button" class="btn primary" id="w-save">Add to case log</button></div>
+            <p class="small" id="w-status" aria-live="polite" style="margin-top:10px;min-height:20px"></p>
+          </div>
+          <div>
+            <div class="prob"><span class="num" id="w-p">–</span><span>probability of a new charge within two years, from the logistic regression</span></div>
+            <div id="w-rail" style="margin-top:16px"></div>
+            <table class="matrix" aria-live="polite">
+              <thead><tr><th scope="col">Model</th><th scope="col">If African-American</th><th scope="col">If Caucasian</th></tr></thead>
+              <tbody id="w-matrix"></tbody>
+            </table>
+            <p class="callout" id="w-callout"></p>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Case log</h3><p class="small">Cases you scored in this session. Kept only in this browser tab.</p></div>
+          <div class="btn-row"><button type="button" class="btn" id="log-export" disabled>Download CSV</button><button type="button" class="btn" id="log-clear" disabled>Clear</button></div></div>
+        <div id="log-table"><p class="empty">No cases yet. Set a defendant above and choose "Add to case log".</p></div>
+      </div>
+    </section>
+
+    <!-- ===================== BATCH ===================== -->
+    <section class="page" data-page="batch" hidden>
+      <div class="page-head"><div><h1>Batch scoring</h1><p class="lede">Score many defendants at once with both registered versions. Paste or upload a CSV with the columns age, priors_count, c_charge_degree (F or M) and race (African-American or Caucasian). Up to 5,000 rows.</p></div></div>
+      <div class="panel">
+        <div class="btn-row" style="margin-bottom:14px">
+          <button type="button" class="btn" id="b-sample">Load 25 test defendants</button>
+          <label class="btn" for="b-file">Upload CSV</label><input type="file" id="b-file" accept=".csv,text/csv" hidden>
+          <button type="button" class="btn" id="b-template">Download template</button>
+        </div>
+        <label for="b-text" class="small" style="display:block;margin-bottom:6px">CSV input</label>
+        <textarea id="b-text" spellcheck="false" placeholder="age,priors_count,c_charge_degree,race&#10;32,2,F,African-American&#10;32,2,F,Caucasian"></textarea>
+        <div class="btn-row" style="margin-top:14px;align-items:center">
+          <button type="button" class="btn primary" id="b-run">Score all rows</button>
+          <span class="small" id="b-status" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="panel" id="b-results-panel" hidden>
+        <div class="panel-head"><h2>Results</h2><button type="button" class="btn" id="b-export">Download results CSV</button></div>
+        <div class="readout" id="b-readout"></div>
+        <div class="scroll-y" id="b-table"></div>
+        <p class="small" style="margin-top:8px">Highlighted rows: the champion's decision differs from the one-cut-off model. If the CSV includes two_year_recid, it is shown as the actual outcome.</p>
+      </div>
+    </section>
+
+    <!-- ===================== REGISTRY ===================== -->
+    <section class="page" data-page="registry" hidden>
+      <div class="page-head">
+        <div><h1>Model registry</h1><p class="lede">Every version of <b>compas-risk</b> in MLflow, read live. The promotion gate requires an equalized-odds difference of at most <span id="gate-val">0.10</span>: it rewards equal error rates and ignores calibration, which is a value judgement.</p></div>
+        <button type="button" class="btn" id="reg-refresh">Refresh</button>
+      </div>
+      <div class="cols" id="reg-cards"></div>
+      <div class="panel">
+        <h3 style="margin-bottom:12px">All versions</h3>
+        <div class="tbl-wrap" id="reg-table"></div>
+        <p class="small" style="margin-top:10px">Full MLflow interface: run <code>uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000</code> and open <a href="http://127.0.0.1:5000" target="_blank" rel="noopener">127.0.0.1:5000</a>.</p>
+      </div>
+    </section>
+
+    <!-- ===================== MODEL CARD ===================== -->
+    <section class="page" data-page="card" hidden>
+      <div class="page-head">
+        <div><h1>Model card</h1><p class="lede">Generated by the pipeline and logged to MLflow with the champion version.</p></div>
+        <a class="btn" href="/model-card" download="MODEL_CARD.md">Download .md</a>
+      </div>
+      <div class="panel"><article class="md" id="card"></article></div>
+    </section>
+
+    <footer class="page" style="padding-top:0;padding-bottom:40px">
+      <p class="small">Data: ProPublica, <i>Machine Bias</i> (2016), compas-scores-two-years.csv, github.com/propublica/compas-analysis. Test split, seed 42. Educational project: these models must not be used for any real decision about a person.</p>
+    </footer>
+  </main>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+  const AA = "African-American", C = "Caucasian", GROUPS = [AA, C];
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const f2 = x => (x == null || isNaN(x)) ? "–" : Number(x).toFixed(2);
+  const f3 = x => (x == null || isNaN(x)) ? "–" : Number(x).toFixed(3);
+  const pct = x => Math.round(x * 100);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cls = g => g === AA ? "aa" : "c";
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const MODEL_NAMES = { vendor_decile_ge5: "Vendor score (decile ≥ 5)", logreg: "Own logistic regression (p ≥ 0.5)", logreg_threshold_optimizer: "Own LR + ThresholdOptimizer" };
+
+  /* ---------- helpers ---------- */
+  function svg(tag, attrs = {}, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  const scale = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+  function marker(parent, g, x, y, r, color, stroke) {
+    if (g === AA) return svg("rect", { x: x - r, y: y - r, width: 2 * r, height: 2 * r, rx: 1.5, fill: color, stroke, "stroke-width": 2 }, parent);
+    return svg("circle", { cx: x, cy: y, r: r + 0.6, fill: color, stroke, "stroke-width": 2 }, parent);
+  }
+  const tip = $("#tip");
+  function hover(target, html) {
+    target.addEventListener("mouseenter", () => { tip.innerHTML = html; tip.classList.add("on"); });
+    target.addEventListener("mousemove", e => {
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      let x = e.clientX + 14, y = e.clientY - h - 12;
+      if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+      if (y < 8) y = e.clientY + 16;
+      tip.style.left = x + "px"; tip.style.top = y + "px";
+    });
+    target.addEventListener("mouseleave", () => tip.classList.remove("on"));
+  }
+  let toastT = null;
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200); }
+  function download(name, text, type = "text/csv") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  const toCSV = (cols, rows) => [cols.join(","), ...rows.map(r => cols.map(c => { const v = r[c]; const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(","))].join("\n");
+  async function api(path, opts) {
+    const res = await fetch(path, opts);
+    if (!res.ok) { let d = ""; try { d = JSON.stringify((await res.json()).detail); } catch { } throw new Error(`HTTP ${res.status}${d ? ": " + d : ""}`); }
+    return res;
+  }
+  const gateIcon = ok => ok
+    ? `<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="currentColor"/><path d="M3.8 7.2l2.1 2.1 4.3-4.6" stroke="#fff" stroke-width="1.8" fill="none"/></svg>`
+    : `<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="currentColor"/><path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="#fff" stroke-width="1.8"/></svg>`;
+  const gate = ok => `<span class="gate ${ok ? "pass" : "fail"}">${gateIcon(ok)}${ok ? "Pass" : "Fail"}</span>`;
+
+  let R = null, P = null, lastP = null;
+  const row = (model, g) => R.models[model].per_group.find(r => r.group === g);
+
+  /* ---------- Overview ---------- */
+  function iconArray(container, g, value, captionHtml) {
+    const fig = document.createElement("figure"); fig.className = "array";
+    const grid = document.createElement("div"); grid.className = "grid100 " + cls(g);
+    const k = Math.round(value * 100);
+    grid.setAttribute("role", "img"); grid.setAttribute("aria-label", `${g}: ${k} of 100`);
+    const cells = [];
+    for (let i = 0; i < 100; i++) { const c = document.createElement("i"); grid.appendChild(c); cells.push(c); }
+    const cap = document.createElement("figcaption"); cap.innerHTML = captionHtml;
+    fig.append(grid, cap); container.appendChild(fig);
+    return { cells, k };
+  }
+  function renderOverview() {
+    const v = "vendor_decile_ge5";
+    const lc = g => R.label_calibration.find(r => r.model === v && r.group === g && r.label === "high risk");
+    const fills = [];
+    GROUPS.forEach(g => { const r = row(v, g); const neg = Math.round(r.n * (1 - r.base_rate));
+      fills.push(iconArray($("#arrays-fpr"), g, r.FPR, `<span class="big">${pct(r.FPR)} of 100</span>${g}<br>FPR ${f3(r.FPR)}, n = ${neg} non-reoffenders`)); });
+    GROUPS.forEach(g => { const r = row(v, g); const hl = lc(g);
+      fills.push(iconArray($("#arrays-ppv"), g, r.PPV, `<span class="big">${pct(r.PPV)} of 100</span>${g}<br>PPV ${f3(r.PPV)}, n = ${hl ? hl.n : "–"} labelled high risk`)); });
+    const ba = row(v, AA).base_rate, bc = row(v, C).base_rate;
+    $("#divider-label").textContent = `base rates ${pct(ba)}% vs ${pct(bc)}%`;
+    $("#verdict-line").innerHTML = `Mistakes differ by a factor of <b>${(row(v, AA).FPR / row(v, C).FPR).toFixed(1)}</b>, while the label's meaning differs by only <b>${pct(Math.abs(row(v, AA).PPV - row(v, C).PPV))} points</b>. The groups re-offend at different rates (${pct(ba)}% vs ${pct(bc)}%), so the score cannot be equal on both measures at once.`;
+    fills.forEach(({ cells, k }, idx) => cells.forEach((c, i) => {
+      if (i >= k) return;
+      if (reduced) c.classList.add("on"); else setTimeout(() => c.classList.add("on"), 250 + idx * 120 + i * 13);
+    }));
+    const te = R.data_summary.filter(r => r.split === "test"), all = R.data_summary.filter(r => r.split === "full");
+    const s = name => R.models[name].summary;
+    const steps = [
+      ["#/audit", "Data", `${all.find(r => r.group === "All").n.toLocaleString()} defendants`, `ProPublica filters, 70/30 split, seed ${R.seed}. Test: ${te.find(r => r.group === "All").n}.`],
+      ["#/audit", "Audit", `EOD ${f3(s("vendor_decile_ge5").equalized_odds_difference)}`, `Vendor score; own LR ${f3(s("logreg").equalized_odds_difference)}. Both fail the gate.`],
+      ["#/mitigation", "Mitigation", `EOD ${f3(s("logreg_threshold_optimizer").equalized_odds_difference)}`, `ThresholdOptimizer. PPV gap rises to ${f3(s("logreg_threshold_optimizer").PPV_diff)}.`],
+      ["#/registry", "Registry", `v${R.versions.champion} @champion`, `v${R.versions.challenger} @challenger. Gate: EOD ≤ ${f2(R.gate)}.`],
+      ["#/card", "Model card", "Fairness section", "Definition, per-group results, mitigation and its cost."],
+    ];
+    $("#flow").innerHTML = steps.map(([href, step, big, v]) => `<a href="${href}"><span class="step">${step}</span><b>${big}</b><span class="v">${v}</span></a>`).join("");
+    $("#ov-meta").textContent = `Project F1, MLOps, USJ – ESIB, Fall 2026. Broward County, Florida, 2013–2014. Test split: ${te.find(r => r.group === "All").n} defendants (${te.find(r => r.group === AA).n} African-American, ${te.find(r => r.group === C).n} Caucasian).`;
+  }
+
+  /* ---------- Audit ---------- */
+  function renderAudit(model) {
+    const s = R.models[model].summary, ok = s.equalized_odds_difference <= R.gate;
+    $("#audit-title").textContent = MODEL_NAMES[model];
+    $("#audit-gate").innerHTML = `Equalized-odds difference ${f3(s.equalized_odds_difference)}, gate ${gate(ok)}. PPV gap ${f3(s.PPV_diff)}. Accuracy ${f3(s.accuracy)}.`;
+    const host = $("#audit-chart"); host.innerHTML = "";
+    const metrics = [["selection_rate", "Share labelled high risk"], ["TPR", "True positive rate"], ["FPR", "False positive rate"], ["FNR", "False negative rate"], ["PPV", "Re-offended among high risk (PPV)"]];
+    const W = 900, rh = 54, m = { l: 230, r: 70, t: 8 }, H = m.t + metrics.length * rh + 30;
+    const s2 = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Per-group metrics for ${MODEL_NAMES[model]}` }, host);
+    const x = scale(0, 1, m.l, W - m.r);
+    const gg = svg("g", { class: "grid" }, s2);
+    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach(v => { svg("line", { x1: x(v), x2: x(v), y1: m.t, y2: H - 26 }, gg); svg("text", { x: x(v), y: H - 8, "text-anchor": "middle" }, s2).textContent = v.toFixed(1); });
+    metrics.forEach(([k, label], i) => {
+      const y = m.t + i * rh + rh / 2;
+      svg("text", { x: 0, y: y + 4, fill: css("--ink") }, s2).textContent = label;
+      const a = row(model, AA), c = row(model, C);
+      svg("line", { x1: x(a[k]), x2: x(c[k]), y1: y, y2: y, stroke: css("--faint"), "stroke-width": 2 }, s2);
+      [[AA, a, "--aa", -7], [C, c, "--c", 7]].forEach(([g, r, col, off]) => {
+        svg("line", { x1: x(r[k + "_ci_low"]), x2: x(r[k + "_ci_high"]), y1: y + off, y2: y + off, stroke: css(col), "stroke-width": 1.5, opacity: 0.8 }, s2);
+        marker(s2, g, x(r[k]), y + off, 6, css(col), css("--paper"));
+        const hit = svg("rect", { x: x(r[k]) - 12, y: y + off - 10, width: 24, height: 20, fill: "transparent" }, s2);
+        hover(hit, `<b>${g}</b><br>${label}: ${f3(r[k])}<br>95% CI ${f3(r[k + "_ci_low"])} to ${f3(r[k + "_ci_high"])}<br>n = ${r.n}`);
+      });
+      svg("text", { x: W - m.r + 14, y: y + 5, class: "vlabel" }, s2).textContent = f2(Math.abs(a[k] - c[k]));
+    });
+    svg("text", { x: W - m.r + 14, y: m.t - 0 + 2, "font-size": 11 }, s2).textContent = "gap";
+    const ci = (r, k) => `${f3(r[k])} <small>[${f3(r[k + "_ci_low"])}, ${f3(r[k + "_ci_high"])}]</small>`;
+    let h = `<table class="data"><thead><tr><th class="l">Group</th><th>n</th><th>Base rate</th><th>Selection rate</th><th>TPR</th><th>FPR</th><th>FNR</th><th>PPV</th></tr></thead><tbody>`;
+    GROUPS.forEach(g => { const r = row(model, g); h += `<tr><td class="l">${g}</td><td>${r.n}</td><td>${f3(r.base_rate)}</td><td>${ci(r, "selection_rate")}</td><td>${ci(r, "TPR")}</td><td>${ci(r, "FPR")}</td><td>${ci(r, "FNR")}</td><td>${ci(r, "PPV")}</td></tr>`; });
+    $("#audit-table").innerHTML = h + "</tbody></table>";
+  }
+  function setupCalc() {
+    const te = R.data_summary.filter(r => r.split === "test");
+    const p = { [AA]: te.find(r => r.group === AA).base_rate, [C]: te.find(r => r.group === C).base_rate };
+    const pooled = te.find(r => r.group === "All").base_rate;
+    $("#pooled-label").textContent = `(${pct(pooled)}%, the pooled rate)`;
+    const els = {};
+    GROUPS.forEach(g => {
+      const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = `<div class="who">${g}<small></small></div><div class="track"><div class="fill ${cls(g)}"></div></div><div class="val">–</div>`;
+      $("#calc-bars").appendChild(r);
+      els[g] = { small: r.querySelector("small"), fill: r.querySelector(".fill"), val: r.querySelector(".val") };
+    });
+    const ppv = $("#s-ppv"), fnr = $("#s-fnr"), eq = $("#s-equal");
+    function update() {
+      const Pv = +ppv.value, F = +fnr.value;
+      $("#o-ppv").textContent = Pv.toFixed(2); $("#o-fnr").textContent = F.toFixed(2);
+      const out = {};
+      GROUPS.forEach(g => { const pb = eq.checked ? pooled : p[g]; const fpr = Math.min(1, pb / (1 - pb) * (1 - Pv) / Pv * (1 - F));
+        out[g] = fpr; els[g].small.textContent = `base rate ${f3(pb)}`; els[g].fill.style.width = (fpr * 100) + "%"; els[g].val.textContent = f2(fpr); });
+      $("#calc-out").innerHTML = eq.checked
+        ? `With equal base rates the two false positive rates are <b>identical</b>. Calibration and equal error rates coexist only here, or with a perfect classifier.`
+        : `Same PPV, same FNR, yet the false positive rates differ by <b>${f2(Math.abs(out[AA] - out[C]))}</b> (ratio ${(out[AA] / out[C]).toFixed(2)}). The vendor score measured ${f3(row("vendor_decile_ge5", AA).FPR)} and ${f3(row("vendor_decile_ge5", C).FPR)}.`;
+    }
+    [ppv, fnr, eq].forEach(i => i.addEventListener("input", update)); update();
+  }
+
+  /* ---------- Calibration ---------- */
+  function renderCal(kind) {
+    const host = $("#cal-chart"); host.innerHTML = "";
+    const rows = R.calibration[kind], isV = kind === "vendor";
+    const W = 900, H = 470, m = { l: 52, r: 18, t: 16 }, ph = 310, gap = 34, bh = 80;
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": isV ? "Observed recidivism per vendor decile, by group" : "Observed vs predicted recidivism for the logistic regression, by group" }, host);
+    const x = isV ? scale(0.5, 10.5, m.l, W - m.r) : scale(0, 1, m.l, W - m.r), y = scale(0, 1, m.t + ph, m.t);
+    const gg = svg("g", { class: "grid" }, s);
+    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach(v => { svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }, gg); svg("text", { x: m.l - 10, y: y(v) + 4, "text-anchor": "end" }, s).textContent = v.toFixed(1); });
+    svg("text", { x: 14, y: m.t + ph / 2, transform: `rotate(-90 14 ${m.t + ph / 2})`, "text-anchor": "middle" }, s).textContent = "Observed re-offence rate";
+    if (!isV) { svg("line", { x1: x(0), y1: y(0), x2: x(1), y2: y(1), stroke: css("--faint"), "stroke-dasharray": "5 5" }, s);
+      svg("text", { x: x(0.86), y: y(0.86) + 22, "text-anchor": "middle" }, s).textContent = "perfect calibration"; }
+    const cut = isV ? 4.5 : 0.5;
+    svg("line", { x1: x(cut), x2: x(cut), y1: m.t, y2: m.t + ph + gap + bh, stroke: css("--faint"), "stroke-dasharray": "2 4" }, s);
+    svg("text", { x: x(cut) + 8, y: m.t + 12 }, s).textContent = isV ? "high risk from decile 5" : "high risk from 0.5";
+    const by = m.t + ph + gap, maxN = Math.max(...rows.map(r => r.n)), yb = scale(0, maxN, by + bh, by), bw = isV ? 0.36 : 0.042;
+    GROUPS.forEach((g, gi) => {
+      const col = css(gi === 0 ? "--aa" : "--c");
+      const d = rows.filter(r => r.group === g).sort((a, b) => a.bin - b.bin);
+      d.forEach(r => { const center = isV ? r.bin : r.bin / 10 + 0.05; const x0 = x(center + (gi === 0 ? -bw : 0.004)), x1 = x(center + (gi === 0 ? -0.004 : bw));
+        svg("rect", { x: x0, y: yb(r.n), width: Math.max(1, x1 - x0 - 1), height: by + bh - yb(r.n), fill: col, rx: 2 }, s); });
+      const xv = r => isV ? r.bin + (gi === 0 ? -0.09 : 0.09) : r.mean_predicted;
+      svg("path", { d: d.map((r, i) => `${i ? "L" : "M"}${x(xv(r))},${y(r.observed_rate)}`).join(""), fill: "none", stroke: col, "stroke-width": 2 }, s);
+      d.forEach(r => {
+        svg("line", { x1: x(xv(r)), x2: x(xv(r)), y1: y(r.ci_low), y2: y(r.ci_high), stroke: col, "stroke-width": 1.2, opacity: 0.75 }, s);
+        marker(s, g, x(xv(r)), y(r.observed_rate), 5, col, css("--paper"));
+        const hit = svg("circle", { cx: x(xv(r)), cy: y(r.observed_rate), r: 13, fill: "transparent" }, s);
+        const label = isV ? `Decile ${r.bin}` : `Predicted ${(r.bin / 10).toFixed(1)}–${((r.bin + 1) / 10).toFixed(1)} (mean ${f2(r.mean_predicted)})`;
+        hover(hit, `<b>${g}</b><br>${label}<br>Re-offended: ${f3(r.observed_rate)}<br>95% CI ${f3(r.ci_low)} to ${f3(r.ci_high)}<br>n = ${r.n}`);
+      });
+    });
+    svg("text", { x: 14, y: by + bh / 2, transform: `rotate(-90 14 ${by + bh / 2})`, "text-anchor": "middle" }, s).textContent = "People";
+    svg("text", { x: m.l - 10, y: by + 10, "text-anchor": "end" }, s).textContent = maxN;
+    svg("line", { x1: m.l, x2: W - m.r, y1: by + bh, y2: by + bh, stroke: css("--rule") }, s);
+    (isV ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1]).forEach(t => svg("text", { x: x(t), y: by + bh + 18, "text-anchor": "middle" }, s).textContent = isV ? t : t.toFixed(1));
+    svg("text", { x: (m.l + W - m.r) / 2, y: by + bh + 40, "text-anchor": "middle" }, s).textContent = isV ? "COMPAS decile score" : "Predicted probability of a new charge within two years";
+    const cs = R.calibration_summary;
+    $("#cal-note").textContent = isV
+      ? `Weighted gap between the groups' observed rates: ${f3(cs.vendor_between_group_gap)}. Error bars are 95% Wilson intervals; bins with few people are wide.`
+      : `Weighted gap between groups: ${f3(cs.logreg_between_group_gap)}. Expected calibration error: ${f3(cs.logreg_ece[AA])} (African-American), ${f3(cs.logreg_ece[C])} (Caucasian). Extreme bins hold very few people.`;
+  }
+  function renderLabelCal() {
+    let h = `<table class="data"><thead><tr><th class="l">Model</th><th class="l">Label</th><th>African-American</th><th>Caucasian</th><th>Gap</th></tr></thead><tbody>`;
+    Object.keys(MODEL_NAMES).forEach(mk => ["high risk", "low risk"].forEach(lab => {
+      const a = R.label_calibration.find(r => r.model === mk && r.group === AA && r.label === lab);
+      const c = R.label_calibration.find(r => r.model === mk && r.group === C && r.label === lab);
+      h += `<tr${mk === "logreg_threshold_optimizer" && lab === "high risk" ? ' class="hl"' : ""}><td class="l">${MODEL_NAMES[mk]}</td><td class="l">${lab}</td><td>${f3(a.observed_rate)} <small>n=${a.n}</small></td><td>${f3(c.observed_rate)} <small>n=${c.n}</small></td><td>${f3(Math.abs(a.observed_rate - c.observed_rate))}</td></tr>`;
+    }));
+    $("#labelcal-table").innerHTML = h + "</tbody></table>";
+  }
+
+  /* ---------- Mitigation ---------- */
+  function renderSlopes() {
+    const host = $("#slopes"); host.innerHTML = "";
+    const before = "logreg", after = "logreg_threshold_optimizer", sb = R.models[before].summary, sa = R.models[after].summary;
+    [["selection_rate", "Share labelled high risk", `Gap shrinks from ${f2(sb.selection_rate_diff)} to ${f2(sa.selection_rate_diff)}, although base rates still differ.`],
+     ["FPR", "False positive rate", `Equalized: the gap goes from ${f2(sb.FPR_diff)} to ${f2(sa.FPR_diff)}, mostly by flagging more Caucasian non-reoffenders.`],
+     ["PPV", "What “high risk” means (PPV)", `The cost: the label's meaning splits, gap ${f2(sb.PPV_diff)} to ${f2(sa.PPV_diff)}. Calibration is lost.`]].forEach(([k, title, note]) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `<h3>${title}</h3><p class="small" style="margin:4px 0 6px;min-height:42px">${note}</p>`;
+      host.appendChild(wrap);
+      const W = 300, H = 240, m = { l: 78, r: 62, t: 12, b: 28 };
+      const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${title}, before and after` }, wrap);
+      const y = scale(0, 0.8, H - m.b, m.t), xb = m.l + 14, xa = W - m.r - 10;
+      const gg = svg("g", { class: "grid" }, s);
+      [0, 0.2, 0.4, 0.6, 0.8].forEach(v => { svg("line", { x1: 26, x2: W - m.r + 6, y1: y(v), y2: y(v) }, gg); svg("text", { x: 4, y: y(v) + 4 }, s).textContent = v.toFixed(1); });
+      svg("text", { x: xb, y: H - 6, "text-anchor": "middle" }, s).textContent = "Before";
+      svg("text", { x: xa, y: H - 6, "text-anchor": "middle" }, s).textContent = "After";
+      const ends = GROUPS.map(g => ({ g, b: row(before, g), a: row(after, g) }));
+      const spread = arr => { if (Math.abs(arr[0] - arr[1]) < 16) { const mid = (arr[0] + arr[1]) / 2, up = arr[0] <= arr[1] ? 0 : 1; arr[up] = mid - 8; arr[1 - up] = mid + 8; } return arr; };
+      const ly = spread(ends.map(e => y(e.a[k]))), lb = spread(ends.map(e => y(e.b[k])));
+      ends.forEach((e, i) => {
+        const col = css(i === 0 ? "--aa" : "--c");
+        svg("line", { x1: xb, y1: y(e.b[k]), x2: xa, y2: y(e.a[k]), stroke: col, "stroke-width": 2.5 }, s);
+        marker(s, e.g, xb, y(e.b[k]), 5, col, css("--paper")); marker(s, e.g, xa, y(e.a[k]), 5, col, css("--paper"));
+        svg("text", { x: xb - 12, y: lb[i] + 5, "text-anchor": "end", class: "vlabel" }, s).textContent = f2(e.b[k]);
+        svg("text", { x: xa + 12, y: ly[i] + 5, class: "vlabel" }, s).textContent = f2(e.a[k]);
+        [[xb, e.b, "before"], [xa, e.a, "after"]].forEach(([xx, r, when]) => {
+          const hit = svg("circle", { cx: xx, cy: y(r[k]), r: 14, fill: "transparent" }, s);
+          hover(hit, `<b>${e.g}</b>, ${when}<br>${title}: ${f3(r[k])}<br>95% CI ${f3(r[k + "_ci_low"])} to ${f3(r[k + "_ci_high"])}<br>n = ${r.n}`);
+        });
+      });
+    });
+  }
+  function rail(host, opts) {
+    host.innerHTML = "";
+    const dark = !!opts.dark;
+    const W = Math.max(340, Math.round(host.getBoundingClientRect().width) || 860), H = opts.p != null ? 150 : 128, narrow = W < 560, m = { l: narrow ? 112 : 150, r: 16 };
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Decision cut-offs on the probability scale" }, host);
+    const x = scale(0.25, 0.75, m.l, W - m.r), lineCol = dark ? css("--band-rule") : css("--rule"), inkCol = dark ? css("--band-ink") : css("--ink");
+    const rowsY = { all: 30, [AA]: 66, [C]: 102 };
+    [0.3, 0.4, 0.5, 0.6, 0.7].forEach(t => { svg("line", { x1: x(t), x2: x(t), y1: 14, y2: 118, stroke: lineCol, "stroke-dasharray": "2 4" }, s);
+      svg("text", { x: x(t), y: H - (opts.p != null ? 18 : 2), "text-anchor": "middle" }, s).textContent = t.toFixed(1); });
+    const label = (yy, a, b) => { svg("text", { x: 0, y: yy + 4, "font-size": narrow ? 11 : 12 }, s).textContent = narrow ? a.replace("African-American", "Afr.-American") : a;
+      if (b) svg("text", { x: 0, y: yy + 17, "font-size": 10.5 }, s).textContent = b; };
+    label(rowsY.all, `One cut-off (v${R.versions.challenger})`, "everyone");
+    svg("line", { x1: m.l, x2: W - m.r, y1: rowsY.all, y2: rowsY.all, stroke: lineCol, "stroke-width": 6, "stroke-linecap": "round" }, s);
+    svg("rect", { x: x(0.5) - 2, y: rowsY.all - 11, width: 4, height: 22, rx: 1, fill: inkCol }, s);
+    svg("text", { x: x(0.5) + 8, y: rowsY.all - 10, class: "vlabel" }, s).textContent = "0.50";
+    GROUPS.forEach((g, gi) => {
+      const yy = rowsY[g], col = css(gi === 0 ? "--aa" : "--c"), r = (R.rules || {})[g];
+      label(yy, `${g} (v${R.versions.champion})`, r && r.p_ignore > 0.005 ? `${pct(r.p_ignore)}% decided at random` : "score always used");
+      svg("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: lineCol, "stroke-width": 6, "stroke-linecap": "round" }, s);
+      if (!r) return;
+      const ts = r.cutoffs.filter(c => c.weight > 0.01).map(c => c.threshold), lo = Math.min(...ts), hi = Math.max(...ts);
+      svg("rect", { x: x(lo) - 2, y: yy - 11, width: Math.max(4, x(hi) - x(lo) + 4), height: 22, rx: 2, fill: col }, s);
+      const left = g === C;
+      svg("text", { x: left ? x(lo) - 8 : x(hi) + 8, y: yy - 10, class: "vlabel", "text-anchor": left ? "end" : "start" }, s).textContent = hi - lo < 0.005 ? f2(lo) : `${f2(lo)}–${f2(hi)}`;
+      const hit = svg("rect", { x: x(lo) - 10, y: yy - 14, width: x(hi) - x(lo) + 20, height: 28, fill: "transparent" }, s);
+      hover(hit, `<b>${g}</b><br>` + r.cutoffs.filter(c => c.weight > 0.001).map(c => `high risk if p &gt; ${f3(c.threshold)} (${pct(c.weight)}% of the time)`).join("<br>") +
+        (r.p_ignore > 0.005 ? `<br>${pct(r.p_ignore)}% of decisions ignore the score: high risk with probability ${f3(r.prediction_constant)}` : ""));
+    });
+    if (opts.p != null) {
+      const px = x(Math.max(0.25, Math.min(0.75, opts.p)));
+      svg("line", { x1: px, x2: px, y1: 12, y2: 118, stroke: inkCol, "stroke-width": 2 }, s);
+      svg("path", { d: `M${px - 7},4 L${px + 7},4 L${px},13 Z`, fill: inkCol }, s);
+      const off = opts.p < 0.25 || opts.p > 0.75;
+      svg("text", { x: px, y: H - 2, "text-anchor": "middle", class: "vlabel" }, s).textContent = off ? `this person: ${f3(opts.p)} (off scale)` : "this person";
+    }
+  }
+
+  /* ---------- Threshold lab ---------- */
+  let LAB = null;
+  function setupLab() {
+    const n = P.y.length, isA = P.group.map(g => g === AA), y = P.y, p = P.proba;
+    function evalPolicy(ta, tc) {
+      const s = { [AA]: { tp: 0, fp: 0, tn: 0, fn: 0, n: 0 }, [C]: { tp: 0, fp: 0, tn: 0, fn: 0, n: 0 } };
+      let correct = 0;
+      for (let i = 0; i < n; i++) {
+        const g = isA[i] ? AA : C, d = p[i] >= (isA[i] ? ta : tc) ? 1 : 0, o = s[g]; o.n++;
+        if (d === 1 && y[i] === 1) o.tp++; else if (d === 1) o.fp++; else if (y[i] === 1) o.fn++; else o.tn++;
+        if (d === y[i]) correct++;
+      }
+      const m = {};
+      GROUPS.forEach(g => { const o = s[g]; m[g] = { n: o.n, sel: (o.tp + o.fp) / o.n, tpr: o.tp / (o.tp + o.fn), fpr: o.fp / (o.fp + o.tn), ppv: o.tp + o.fp ? o.tp / (o.tp + o.fp) : NaN, flagged: o.tp + o.fp }; });
+      const tpr = (s[AA].tp + s[C].tp) / (s[AA].tp + s[AA].fn + s[C].tp + s[C].fn), tnr = (s[AA].tn + s[C].tn) / (s[AA].tn + s[AA].fp + s[C].tn + s[C].fp);
+      const eod = Math.max(Math.abs(m[AA].tpr - m[C].tpr), Math.abs(m[AA].fpr - m[C].fpr));
+      return { m, acc: correct / n, bacc: (tpr + tnr) / 2, eod, fprGap: Math.abs(m[AA].fpr - m[C].fpr), ppvGap: Math.abs(m[AA].ppv - m[C].ppv) };
+    }
+    // all pairs, precomputed once
+    const grid = []; for (let t = 20; t <= 80; t++) grid.push(t / 100);
+    const cloud = [];
+    grid.forEach(ta => grid.forEach(tc => { const e = evalPolicy(ta, tc); cloud.push({ ta, tc, eod: e.eod, ppv: e.ppvGap, acc: e.acc }); }));
+    const valid = cloud.filter(c => !isNaN(c.ppv));
+    const bestBy = f => valid.reduce((a, b) => f(b) < f(a) ? b : a);
+    const presets = [
+      ["One cut-off 0.50", 0.50, 0.50],
+      ["Champion's cut-offs", (() => { const r = R.rules[AA]; return r ? Math.round(r.cutoffs.reduce((s, c) => s + c.threshold * c.weight, 0) * 100) / 100 : 0.49; })(),
+        (() => { const r = R.rules[C]; return r ? Math.round(r.cutoffs.reduce((s, c) => s + c.threshold * c.weight, 0) * 100) / 100 : 0.42; })()],
+      ["Equal error rates", ...(() => { const b = bestBy(c => c.eod * 10 - c.acc); return [b.ta, b.tc]; })()],
+      ["Equal meaning (PPV)", ...(() => { const b = bestBy(c => (c.ppv < 0.01 ? 0 : c.ppv) * 10 - c.acc); return [b.ta, b.tc]; })()],
+      ["Most accurate", ...(() => { const b = bestBy(c => -c.acc); return [b.ta, b.tc]; })()],
+      ["Both gaps small", ...(() => { const b = bestBy(c => Math.max(c.eod, c.ppv)); return [b.ta, b.tc]; })()],
+    ];
+    LAB = { evalPolicy, cloud: valid, presets };
+    $("#presets").innerHTML = presets.map((pr, i) => `<button type="button" class="btn" data-preset="${i}">${pr[0]}</button>`).join("");
+    const sa = $("#t-aa"), sc = $("#t-c"), link = $("#t-link");
+    const apply = (ta, tc) => { sa.value = ta; sc.value = tc; link.checked = Math.abs(ta - tc) < 1e-9 && link.checked; updateLab(); };
+    $$("#presets [data-preset]").forEach(b => b.addEventListener("click", () => { const pr = presets[+b.dataset.preset]; link.checked = false; apply(pr[1], pr[2]); }));
+    sa.addEventListener("input", () => { if (link.checked) sc.value = sa.value; updateLab(); });
+    sc.addEventListener("input", () => { if (link.checked) sa.value = sc.value; updateLab(); });
+    link.addEventListener("change", () => { if (link.checked) { sc.value = sa.value; updateLab(); } });
+    drawFrontier();
+    updateLab();
+  }
+  let frontierDot = null, frontierX = null, frontierY = null, frontierLabel = null;
+  function drawFrontier() {
+    const host = $("#lab-frontier"); host.innerHTML = "";
+    const W = 760, H = 380, m = { l: 56, r: 20, t: 14, b: 44 };
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Equalized-odds difference vs PPV gap for every pair of cut-offs" }, host);
+    const xMax = 0.5, yMax = Math.min(0.5, Math.max(0.2, Math.ceil(Math.max(...LAB.cloud.map(c => c.ppv)) * 10) / 10));
+    const x = scale(0, xMax, m.l, W - m.r), y = scale(0, yMax, H - m.b, m.t);
+    frontierX = x; frontierY = y;
+    const gg = svg("g", { class: "grid" }, s);
+    for (let v = 0; v <= xMax + 1e-9; v += 0.1) { svg("line", { x1: x(v), x2: x(v), y1: m.t, y2: H - m.b }, gg); svg("text", { x: x(v), y: H - m.b + 18, "text-anchor": "middle" }, s).textContent = v.toFixed(1); }
+    for (let v = 0; v <= yMax + 1e-9; v += 0.05) { svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }, gg); svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, s).textContent = v.toFixed(2); }
+    svg("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, s).textContent = "Equalized-odds difference (gap in error rates)";
+    svg("text", { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, "text-anchor": "middle" }, s).textContent = "PPV gap (gap in meaning of 'high risk')";
+    const accs = LAB.cloud.map(c => c.acc), aMin = Math.min(...accs), aMax = Math.max(...accs);
+    const ink = css("--ink");
+    LAB.cloud.forEach(c => { if (c.eod > xMax || c.ppv > yMax) return;
+      const t = (c.acc - aMin) / (aMax - aMin);
+      svg("circle", { cx: x(c.eod), cy: y(c.ppv), r: 2.2, fill: ink, opacity: (0.06 + 0.5 * t * t).toFixed(3) }, s); });
+    svg("line", { x1: x(R.gate), x2: x(R.gate), y1: m.t, y2: H - m.b, stroke: css("--pass"), "stroke-width": 1.5, "stroke-dasharray": "5 4" }, s);
+    svg("text", { x: x(R.gate) + 6, y: m.t + 12, fill: css("--pass") }, s).textContent = `gate ${f2(R.gate)}`;
+    // reference: registered champion (randomized)
+    const cs = R.models.logreg_threshold_optimizer.summary, ls = R.models.logreg.summary;
+    [[cs, `champion v${R.versions.champion}`], [ls, `challenger v${R.versions.challenger}`]].forEach(([sm, lab]) => {
+      const cx = x(sm.equalized_odds_difference), cy = y(sm.PPV_diff);
+      svg("path", { d: `M${cx},${cy - 7} L${cx + 7},${cy} L${cx},${cy + 7} L${cx - 7},${cy} Z`, fill: "none", stroke: ink, "stroke-width": 1.5 }, s);
+      svg("text", { x: cx + 10, y: cy + 4, class: "halo", fill: ink }, s).textContent = lab;
+    });
+    frontierDot = svg("circle", { r: 8, fill: css("--c"), stroke: css("--paper"), "stroke-width": 2.5 }, s);
+    frontierLabel = svg("text", { class: "vlabel halo" }, s);
+    frontierLabel.textContent = "your policy";
+  }
+  function updateLab() {
+    const ta = +$("#t-aa").value, tc = +$("#t-c").value;
+    $("#o-taa").textContent = ta.toFixed(2); $("#o-tc").textContent = tc.toFixed(2);
+    const e = LAB.evalPolicy(ta, tc), ok = e.eod <= R.gate;
+    $("#lab-readout").innerHTML =
+      `<div><span>Equalized-odds diff.</span><b class="${ok ? "pass" : "fail"}">${f3(e.eod)}</b><span>${ok ? "passes" : "fails"} the gate</span></div>` +
+      `<div><span>FPR gap</span><b>${f3(e.fprGap)}</b></div>` +
+      `<div><span>PPV gap</span><b>${f3(e.ppvGap)}</b></div>` +
+      `<div><span>Accuracy</span><b>${f3(e.acc)}</b></div>` +
+      `<div><span>Balanced accuracy</span><b>${f3(e.bacc)}</b></div>`;
+    let h = `<table class="data"><thead><tr><th class="l">Group</th><th>Cut-off</th><th>n</th><th>Flagged high risk</th><th>Share</th><th>TPR</th><th>FPR</th><th>PPV</th></tr></thead><tbody>`;
+    GROUPS.forEach(g => { const r = e.m[g]; h += `<tr><td class="l"><span class="key ${cls(g)}"><i></i>${g}</span></td><td>${(g === AA ? ta : tc).toFixed(2)}</td><td>${r.n}</td><td>${r.flagged}</td><td>${f3(r.sel)}</td><td>${f3(r.tpr)}</td><td>${f3(r.fpr)}</td><td>${f3(r.ppv)}</td></tr>`; });
+    $("#lab-table").innerHTML = h + "</tbody></table>";
+    if (frontierDot) {
+      const cx = frontierX(Math.min(e.eod, 0.5)), cy = frontierY(Math.min(e.ppvGap, 0.5));
+      frontierDot.setAttribute("cx", cx); frontierDot.setAttribute("cy", cy);
+      frontierLabel.setAttribute("x", cx + 12); frontierLabel.setAttribute("y", cy - 10);
+    }
+    const flaggedAll = e.m[AA].flagged + e.m[C].flagged;
+    $("#lab-frontier-note").innerHTML = (e.eod <= 0.05 && e.ppvGap <= 0.05)
+      ? `Both gaps are small here, but only <b>${flaggedAll}</b> of ${P.y.length} defendants are flagged and accuracy is <b>${f3(e.acc)}</b>. Labelling everyone low risk would score ${f3(1 - P.y.reduce((a, b) => a + b, 0) / P.y.length)}. The trade-off has not disappeared; it moved into accuracy.`
+      : `No strong dot sits in the bottom-left corner: shrinking one gap widens the other, unless the tool stops flagging almost anyone.`;
+  }
+
+  /* ---------- Score a defendant ---------- */
+  const LOG = [];
+  function setupScore() {
+    const age = $("#w-age"), pri = $("#w-priors");
+    let charge = "F", timer = null, seq = 0, last = null;
+    $$("[data-charge]").forEach(b => b.addEventListener("click", () => { charge = b.dataset.charge; $$("[data-charge]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); schedule(); }));
+    const cell = high => `<span class="cell ${high ? "high" : "low"}"><span class="mk"></span>${high ? "High risk" : "Low risk"}</span>`;
+    async function run() {
+      const body = { age: +age.value, priors_count: +pri.value, c_charge_degree: charge };
+      const my = ++seq; $("#w-status").textContent = "Scoring…";
+      try {
+        const j = await (await api("/what-if", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+        if (my !== seq) return;
+        const pick = (g, suffix) => { const o = j.by_group[g]; return o[Object.keys(o).find(k => k.endsWith(suffix))].high_risk; };
+        const p = j.by_group[AA].logreg_probability;
+        $("#w-p").textContent = f3(p); lastP = p; rail($("#w-rail"), { p, dark: true });
+        const v1 = GROUPS.map(g => pick(g, "_challenger_logreg")), v2 = GROUPS.map(g => pick(g, "_champion_threshold_optimizer")), differs = v2[0] !== v2[1];
+        last = { ...body, probability: p, challenger_if_AA: v1[0], challenger_if_C: v1[1], champion_if_AA: v2[0], champion_if_C: v2[1], depends_on_race: differs };
+        $("#w-matrix").innerHTML =
+          `<tr><th scope="row"><b>One cut-off for everyone</b>v${R.versions.challenger}, @challenger</th><td>${cell(v1[0])}</td><td>${cell(v1[1])}</td></tr>` +
+          `<tr class="${differs ? "split-row" : ""}"><th scope="row"><b>Equal error rates</b>v${R.versions.champion}, @champion</th><td>${cell(v2[0])}</td><td>${cell(v2[1])}</td></tr>`;
+        const co = $("#w-callout");
+        if (differs) { co.className = "callout"; co.innerHTML = `<b>Same person, same score, different decision.</b> To equalize error rates across groups, the champion treats these two identical individuals differently. That is why post-processing that uses race at decision time raises a legal question.`; }
+        else { co.className = "callout muted"; co.textContent = "For this person both groups get the same decision. Move the score between the two groups' cut-offs (roughly 0.42 to 0.49) to see them part."; }
+        $("#w-status").textContent = "";
+      } catch (e) { if (my === seq) $("#w-status").textContent = `Scoring failed (${e.message}). Is the API running?`; }
+    }
+    function schedule() { $("#o-age").textContent = age.value; $("#o-priors").textContent = pri.value; clearTimeout(timer); timer = setTimeout(run, 160); }
+    [age, pri].forEach(i => i.addEventListener("input", schedule));
+    const yn = b => b ? '<span class="yes">High</span>' : '<span class="no">Low</span>';
+    function renderLog() {
+      $("#log-export").disabled = $("#log-clear").disabled = !LOG.length;
+      if (!LOG.length) { $("#log-table").innerHTML = `<p class="empty">No cases yet. Set a defendant above and choose "Add to case log".</p>`; return; }
+      let h = `<div class="tbl-wrap"><table class="data"><thead><tr><th class="l">Case</th><th>Age</th><th>Priors</th><th class="l">Charge</th><th>Probability</th><th>v${R.versions.challenger}, if AA</th><th>v${R.versions.challenger}, if C</th><th>v${R.versions.champion}, if AA</th><th>v${R.versions.champion}, if C</th><th class="l">Depends on race</th></tr></thead><tbody>`;
+      LOG.forEach((r, i) => { h += `<tr${r.depends_on_race ? ' class="hl"' : ""}><td class="l">${i + 1}</td><td>${r.age}</td><td>${r.priors_count}</td><td class="l">${r.c_charge_degree === "F" ? "Felony" : "Misdemeanor"}</td><td>${f3(r.probability)}</td><td>${yn(r.challenger_if_AA)}</td><td>${yn(r.challenger_if_C)}</td><td>${yn(r.champion_if_AA)}</td><td>${yn(r.champion_if_C)}</td><td class="l">${r.depends_on_race ? "Yes" : "No"}</td></tr>`; });
+      $("#log-table").innerHTML = h + "</tbody></table></div>";
+    }
+    $("#w-save").addEventListener("click", () => { if (!last) return; LOG.push({ ...last }); renderLog(); toast(`Case ${LOG.length} added to the log`); });
+    $("#log-clear").addEventListener("click", () => { LOG.length = 0; renderLog(); });
+    $("#log-export").addEventListener("click", () => download("case_log.csv", toCSV(Object.keys(LOG[0]), LOG)));
+    schedule();
+  }
+
+  /* ---------- Batch scoring ---------- */
+  const REQUIRED = ["age", "priors_count", "c_charge_degree", "race"];
+  let BATCH = null;
+  function parseCSV(text) {
+    const rows = []; let cur = [""], q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur[cur.length - 1] += '"'; i++; } else q = false; } else cur[cur.length - 1] += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ",") cur.push("");
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; rows.push(cur); cur = [""]; }
+      else cur[cur.length - 1] += ch;
+    }
+    rows.push(cur);
+    return rows.filter(r => r.some(c => c.trim() !== ""));
+  }
+  function readBatch() {
+    const rows = parseCSV($("#b-text").value.trim());
+    if (rows.length < 2) throw new Error("Add a header line and at least one row.");
+    const head = rows[0].map(h => h.trim());
+    const missing = REQUIRED.filter(c => !head.includes(c));
+    if (missing.length) throw new Error(`Missing column${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}.`);
+    const idx = Object.fromEntries(head.map((h, i) => [h, i]));
+    const out = [], extra = [];
+    rows.slice(1).forEach((r, i) => {
+      const get = c => (r[idx[c]] ?? "").trim();
+      const rec = { age: Number(get("age")), priors_count: Number(get("priors_count")), c_charge_degree: get("c_charge_degree").toUpperCase(), race: get("race") };
+      const line = i + 2;
+      if (!Number.isInteger(rec.age) || rec.age < 18 || rec.age > 100) throw new Error(`Line ${line}: age must be a whole number from 18 to 100.`);
+      if (!Number.isInteger(rec.priors_count) || rec.priors_count < 0 || rec.priors_count > 40) throw new Error(`Line ${line}: priors_count must be a whole number from 0 to 40.`);
+      if (!["F", "M"].includes(rec.c_charge_degree)) throw new Error(`Line ${line}: c_charge_degree must be F or M.`);
+      if (!GROUPS.includes(rec.race)) throw new Error(`Line ${line}: race must be African-American or Caucasian.`);
+      out.push(rec); extra.push("two_year_recid" in idx ? get("two_year_recid") : "");
+    });
+    if (out.length > 5000) throw new Error("At most 5,000 rows per batch.");
+    return { rows: out, actual: extra };
+  }
+  function setupBatch() {
+    const status = $("#b-status");
+    $("#b-sample").addEventListener("click", async () => {
+      status.textContent = "Loading…";
+      try { const j = await (await api("/api/sample?n=25")).json();
+        $("#b-text").value = toCSV(["age", "priors_count", "c_charge_degree", "race", "two_year_recid"], j.rows); status.textContent = "25 random defendants from the test split loaded."; }
+      catch (e) { status.textContent = `Could not load the sample (${e.message}).`; }
+    });
+    $("#b-file").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return;
+      const rd = new FileReader(); rd.onload = () => { $("#b-text").value = rd.result; status.textContent = `${f.name} loaded.`; }; rd.readAsText(f); e.target.value = ""; });
+    $("#b-template").addEventListener("click", () => download("defendants_template.csv", "age,priors_count,c_charge_degree,race\n32,2,F,African-American\n32,2,F,Caucasian\n45,0,M,Caucasian\n"));
+    $("#b-run").addEventListener("click", async () => {
+      let parsed;
+      try { parsed = readBatch(); } catch (e) { status.textContent = e.message; return; }
+      $("#b-run").disabled = true; status.textContent = `Scoring ${parsed.rows.length} rows…`;
+      try {
+        const j = await (await api("/api/predict-batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: parsed.rows }) })).json();
+        BATCH = j.results.map((r, i) => ({ ...r, two_year_recid: parsed.actual[i] }));
+        renderBatch(j.versions); status.textContent = `${BATCH.length} rows scored.`;
+      } catch (e) { status.textContent = `Scoring failed (${e.message}).`; }
+      finally { $("#b-run").disabled = false; }
+    });
+    $("#b-export").addEventListener("click", () => BATCH && download("batch_results.csv", toCSV(Object.keys(BATCH[0]), BATCH)));
+  }
+  function renderBatch(versions) {
+    $("#b-results-panel").hidden = false;
+    const share = (g, k) => { const rs = BATCH.filter(r => r.race === g); return rs.length ? rs.filter(r => r[k]).length / rs.length : NaN; };
+    const diff = BATCH.filter(r => r.challenger_high_risk !== r.champion_high_risk).length;
+    $("#b-readout").innerHTML =
+      `<div><span>Rows scored</span><b>${BATCH.length}</b></div>` +
+      `<div><span>High risk, AA (v${versions.challenger} / v${versions.champion})</span><b>${f2(share(AA, "challenger_high_risk"))} / ${f2(share(AA, "champion_high_risk"))}</b></div>` +
+      `<div><span>High risk, Caucasian (v${versions.challenger} / v${versions.champion})</span><b>${f2(share(C, "challenger_high_risk"))} / ${f2(share(C, "champion_high_risk"))}</b></div>` +
+      `<div><span>Decisions that differ</span><b>${diff}</b></div>` +
+      `<div><span>Mean probability</span><b>${f3(BATCH.reduce((a, r) => a + r.logreg_probability, 0) / BATCH.length)}</b></div>`;
+    const yn = b => b ? '<span class="yes">High</span>' : '<span class="no">Low</span>';
+    let h = `<table class="data"><thead><tr><th class="l">Row</th><th>Age</th><th>Priors</th><th class="l">Charge</th><th class="l">Group</th><th>Probability</th><th>v${versions.challenger} @challenger</th><th>v${versions.champion} @champion</th><th>Actual</th></tr></thead><tbody>`;
+    BATCH.slice(0, 500).forEach((r, i) => { h += `<tr${r.challenger_high_risk !== r.champion_high_risk ? ' class="hl"' : ""}><td class="l">${i + 1}</td><td>${r.age}</td><td>${r.priors_count}</td><td class="l">${r.c_charge_degree}</td><td class="l">${esc(r.race)}</td><td>${f3(r.logreg_probability)}</td><td>${yn(r.challenger_high_risk)}</td><td>${yn(r.champion_high_risk)}</td><td>${r.two_year_recid === "" ? "–" : (String(r.two_year_recid) === "1" ? "Re-offended" : "Did not")}</td></tr>`; });
+    $("#b-table").innerHTML = h + "</tbody></table>" + (BATCH.length > 500 ? `<p class="small" style="padding:8px 10px">Showing the first 500 rows. Download the CSV for all ${BATCH.length}.</p>` : "");
+  }
+
+  /* ---------- Registry ---------- */
+  async function loadRegistry() {
+    $("#gate-val").textContent = f2(R.gate);
+    const card = (alias, name, model, desc) => { const s = R.models[model].summary, ok = s.equalized_odds_difference <= R.gate;
+      return `<div class="panel" style="margin-top:0"><p class="small"><span class="pill ${alias === "champion" ? "champion" : ""}">@${alias}</span> compas-risk v${R.versions[alias]}</p>
+        <h2 style="margin-top:8px">${name}</h2>
+        <table class="data" style="margin-top:12px"><tbody>
+        <tr><td class="l">Promotion gate</td><td>${gate(ok)}</td></tr>
+        <tr><td class="l">Equalized-odds difference</td><td>${f3(s.equalized_odds_difference)}</td></tr>
+        <tr><td class="l">PPV gap</td><td>${f3(s.PPV_diff)}</td></tr>
+        <tr><td class="l">Accuracy</td><td>${f3(s.accuracy)}</td></tr>
+        <tr><td class="l">Uses race</td><td>${desc}</td></tr></tbody></table></div>`; };
+    $("#reg-cards").innerHTML = card("champion", "Equalized odds model", "logreg_threshold_optimizer", "Yes, to choose the cut-off") + card("challenger", "Plain logistic regression", "logreg", "No");
+    $("#reg-table").innerHTML = `<p class="small">Loading versions…</p>`;
+    try {
+      const j = await (await api("/api/registry")).json();
+      const t = (v, k) => v.tags[k] ?? "–";
+      let h = `<table class="data"><thead><tr><th class="l">Version</th><th class="l">Aliases</th><th class="l">Run</th><th class="l">Registered</th><th>EOD</th><th>FPR gap</th><th>PPV gap</th><th class="l">Gate</th><th class="l">Model card</th></tr></thead><tbody>`;
+      j.versions.forEach(v => {
+        const ok = String(t(v, "fairness_gate")).includes("pass");
+        h += `<tr><td class="l">v${v.version}</td><td class="l">${v.aliases.map(a => `<span class="pill ${a === "champion" ? "champion" : ""}">@${esc(a)}</span>`).join(" ") || "–"}</td><td class="l">${esc(v.run_name || v.run_id.slice(0, 8))}</td><td class="l">${new Date(v.created).toLocaleString()}</td><td>${esc(t(v, "equalized_odds_difference"))}</td><td>${esc(t(v, "FPR_diff"))}</td><td>${esc(t(v, "PPV_diff"))}</td><td class="l">${gate(ok)}</td><td class="l">${v.tags.model_card ? "Logged" : "–"}</td></tr>`;
+      });
+      $("#reg-table").innerHTML = h + "</tbody></table>";
+    } catch (e) { $("#reg-table").innerHTML = `<p class="small">Could not read the registry (${esc(e.message)}).</p>`; }
+  }
+
+  /* ---------- Model card (small markdown renderer) ---------- */
+  function inline(s) {
+    return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\\])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
+      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/(^|[\s(])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+      .replace(/\\\*/g, "*");
+  }
+  function markdown(md) {
+    const lines = md.replace(/\r/g, "").split("\n"); let html = "", i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (!l.trim()) { i++; continue; }
+      const h = l.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { const n = Math.min(h[1].length, 3); html += `<h${n}>${inline(h[2])}</h${n}>`; i++; continue; }
+      if (l.trim().startsWith("|")) { const t = []; while (i < lines.length && lines[i].trim().startsWith("|")) t.push(lines[i++]);
+        const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+        const body = t.filter((r, k) => !(k === 1 && /^[\s|:-]+$/.test(r)));
+        html += "<table><thead><tr>" + cells(body[0]).map(c => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>" + body.slice(1).map(r => "<tr>" + cells(r).map(c => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>"; continue; }
+      if (/^\s*[-*]\s+/.test(l)) { let items = []; while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+          if (/^\s*[-*]\s+/.test(lines[i])) items.push(lines[i].replace(/^\s*[-*]\s+/, "")); else items[items.length - 1] += " " + lines[i].trim(); i++; }
+        html += "<ul>" + items.map(it => `<li>${inline(it)}</li>`).join("") + "</ul>"; continue; }
+      if (l.startsWith(">")) { let q = []; while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(/^>\s?/, "")); html += `<blockquote>${inline(q.join(" "))}</blockquote>`; continue; }
+      let para = []; while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\||\s*[-*]\s|>)/.test(lines[i])) para.push(lines[i++].trim());
+      html += `<p>${inline(para.join(" "))}</p>`;
+    }
+    return html;
+  }
+  async function loadCard() {
+    try { $("#card").innerHTML = markdown(await (await api("/model-card")).text()); }
+    catch (e) { $("#card").innerHTML = `<p class="small">Could not load the model card (${esc(e.message)}).</p>`; }
+  }
+
+  /* ---------- Router ---------- */
+  const ready = {};
+  const PAGES = ["overview", "audit", "calibration", "mitigation", "lab", "score", "batch", "registry", "card"];
+  const TITLES = { overview: "Overview", audit: "Audit", calibration: "Calibration", mitigation: "Mitigation", lab: "Threshold lab", score: "Score a defendant", batch: "Batch scoring", registry: "Model registry", card: "Model card" };
+  let auditModel = "vendor_decile_ge5", calKind = "vendor";
+  function show(page) {
+    if (!PAGES.includes(page)) page = "overview";
+    $$("[data-page]").forEach(s => s.hidden = s.dataset.page !== page);
+    $$(".nav a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#/" + page ? "page" : "false"));
+    document.title = `${TITLES[page]}: COMPAS fairness console`;
+    if (!R) return;
+    if (!ready[page]) {
+      ready[page] = true;
+      if (page === "overview") renderOverview();
+      if (page === "audit") { renderAudit(auditModel); setupCalc(); }
+      if (page === "calibration") { renderCal(calKind); renderLabelCal(); }
+      if (page === "mitigation") { renderSlopes(); rail($("#rules-rail"), {}); }
+      if (page === "lab") { if (P) setupLab(); else { ready.lab = false; $("#lab-readout").innerHTML = ""; $("#lab-table").innerHTML = `<p class="empty">Test predictions are not available from the API.</p>`; } }
+      if (page === "score") setupScore();
+      if (page === "batch") setupBatch();
+      if (page === "registry") loadRegistry();
+      if (page === "card") loadCard();
+    } else if (page === "mitigation") rail($("#rules-rail"), {});
+    window.scrollTo(0, 0);
+  }
+  $$("#audit-model [data-m]").forEach(b => b.addEventListener("click", () => { auditModel = b.dataset.m; $$("#audit-model [data-m]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); renderAudit(auditModel); }));
+  $$("[data-cal]").forEach(b => b.addEventListener("click", () => { calKind = b.dataset.cal; $$("[data-cal]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); renderCal(calKind); }));
+  $("#reg-refresh").addEventListener("click", () => { loadRegistry(); toast("Registry refreshed"); });
+  addEventListener("hashchange", () => show(location.hash.replace(/^#\//, "")));
+  let rt = null;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => {
+    if (!R) return;
+    if (ready.mitigation) rail($("#rules-rail"), {});
+    if (ready.score && lastP != null) rail($("#w-rail"), { p: lastP, dark: true });
+  }, 150); });
+
+  /* ---------- Boot ---------- */
+  async function boot() {
+    show(location.hash.replace(/^#\//, "") || "overview");
+    try {
+      const [h, r] = await Promise.all([api("/api/health").then(x => x.json()), api("/api/results").then(x => x.json())]);
+      R = r;
+      $("#status").className = "status ok";
+      $("#status-text").innerHTML = `API online<br><b>Champion v${R.versions.champion}</b>, challenger v${R.versions.challenger}`;
+    } catch (e) {
+      $("#status").className = "status down"; $("#status-text").textContent = "API not reachable";
+      const el = $("#error"); el.hidden = false;
+      el.textContent = "The results could not be loaded. Run the pipeline (uv run python -m compas_fairness.pipeline), start the API (uv run uvicorn app.main:app) and reload this page.";
+      return;
+    }
+    try { P = await (await api("/api/test-predictions")).json(); } catch { P = null; }
+    show(location.hash.replace(/^#\//, "") || "overview");
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

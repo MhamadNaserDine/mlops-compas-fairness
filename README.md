@@ -70,20 +70,27 @@ Each run logs per-group selection rate, TPR, FPR, FNR, PPV and group sizes
 (with 95% bootstrap CIs); fairness numbers are tags on each model version,
 and the model card is logged with the @champion version.
 
-## Demo API
+## Demo application
 Run the pipeline first, then:
 ```
 uv run uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000/docs.
+Open **http://127.0.0.1:8000** for the interactive console (API documentation at `/docs`).
 
-| Endpoint | What it shows |
+| Section | What it does |
 |---|---|
-| `GET /` | loaded model versions |
-| `POST /predict` | decision of @challenger vs @champion for one defendant |
-| `POST /what-if` | same person, both groups: does the decision depend on race? Try `{"age": 32, "priors_count": 2, "c_charge_degree": "F"}` |
-| `GET /fairness` | per-group audit results of the three models |
-| `GET /model-card` | the model card |
+| Overview | both claims side by side, and the pipeline behind the numbers |
+| Audit | per-group error rates and PPV with 95% CIs for each model, plus the base-rate identity calculator |
+| Calibration | calibration curves per group, and calibration of the decision |
+| Mitigation | before/after ThresholdOptimizer, and the decision rules it learned |
+| Threshold lab | set a cut-off per group; every metric recomputes live on the test split, with all 3,721 policies plotted |
+| Score a defendant | live predictions from @challenger and @champion; same person, both groups; exportable case log |
+| Batch scoring | score a CSV of up to 5,000 defendants with both versions; download the results |
+| Model registry | every version of `compas-risk` from MLflow, with aliases and fairness tags |
+| Model card | the generated model card |
+
+API endpoints: `GET /api/health`, `POST /predict`, `POST /what-if`, `POST /api/predict-batch`,
+`GET /fairness`, `GET /api/registry`, `GET /api/sample`, `GET /model-card`.
 
 ## Run the demo with Docker
 No Python or uv needed, only Docker. The image runs the whole pipeline at build time
@@ -99,8 +106,9 @@ The first build takes several minutes (dependencies); later builds reuse the cac
 ## Project structure
 ```
 src/compas_fairness/   config, data, metrics, vendor_audit, train_logreg, calibration,
-                       mitigate, pyfunc_model, tracking, model_card, pipeline
-app/main.py            FastAPI demo (loads @champion / @challenger from MLflow)
+                       mitigate, pyfunc_model, tracking, model_card, pipeline, dashboard_data
+app/main.py            FastAPI app (loads @champion / @challenger from MLflow)
+app/static/            dashboard.html, the interactive console
 reports/               report.md, figures/, tables/
 model_card/            MODEL_CARD_TEMPLATE.md (text), MODEL_CARD.md (generated)
 Dockerfile             builds data, models, MLflow registry and serves the demo

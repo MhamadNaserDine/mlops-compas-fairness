@@ -1,55 +1,71 @@
-"""Step i: demo API for the COMPAS fairness project.
+"""Demo API + interactive dashboard for the COMPAS fairness project.
 
 Loads both registered models from the MLflow registry:
-  @challenger = v1, logistic regression, one cut-off (p >= 0.5) for everyone
-  @champion   = v2, logistic regression + ThresholdOptimizer (equalized odds), needs race
+  @challenger = logistic regression, one cut-off (p >= 0.5) for everyone
+  @champion   = logistic regression + ThresholdOptimizer (equalized odds), needs race
 
 Run:  uv run uvicorn app.main:app --reload
-Open: http://127.0.0.1:8000/docs
+Open: http://127.0.0.1:8000/          (dashboard application)
+      http://127.0.0.1:8000/docs      (API documentation)
 Data source: ProPublica compas-analysis (2016).
 """
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
+import joblib
 import mlflow
 import pandas as pd
-from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, Query
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from mlflow import MlflowClient
 from pydantic import BaseModel, Field
 
 from compas_fairness import config as cfg
+from compas_fairness import dashboard_data as dd
+from compas_fairness.mitigate import TO_PATH
 from compas_fairness.tracking import REGISTERED_MODEL, TRACKING_URI
-from compas_fairness.train_logreg import DECISION_THRESHOLD, FEATURES
+from compas_fairness.train_logreg import DECISION_THRESHOLD, FEATURES, MODEL_PATH
 
-MODELS: dict = {}
-AUDITED = ["vendor_decile_ge5", "logreg", "logreg_threshold_optimizer"]
+STATIC = Path(__file__).parent / "static"
+STATE: dict = {}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load @champion and @challenger from the MLflow registry at startup."""
+    """Load @champion / @challenger from the MLflow registry and precompute dashboard data."""
     mlflow.set_tracking_uri(TRACKING_URI)
     client = MlflowClient()
-    for alias in ("champion", "challenger"):
-        MODELS[f"{alias}_version"] = client.get_model_version_by_alias(REGISTERED_MODEL, alias).version
-    MODELS["champion"] = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@champion")
-    MODELS["challenger"] = mlflow.sklearn.load_model(f"models:/{REGISTERED_MODEL}@challenger")
+    STATE["versions"] = {
+        alias: client.get_model_version_by_alias(REGISTERED_MODEL, alias).version
+        for alias in ("champion", "challenger")
+    }
+    STATE["champion"] = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@champion")
+    STATE["challenger"] = mlflow.sklearn.load_model(f"models:/{REGISTERED_MODEL}@challenger")
+
+    fair = joblib.load(TO_PATH)
+    STATE["test_predictions"] = dd.test_predictions(joblib.load(MODEL_PATH), fair)
+    STATE["bundle"] = dd.results_bundle(
+        accuracy=dd.overall_accuracy(STATE["test_predictions"]),
+        rules=dd.decision_rules(fair),
+        versions=STATE["versions"],
+    )
     yield
-    MODELS.clear()
+    STATE.clear()
 
 
 app = FastAPI(
     title="COMPAS fairness demo",
     description="Equalized odds vs calibration on COMPAS (ProPublica data). "
-                "Educational demo only: not for real decisions.",
+                "Educational demo only: not for real decisions. Dashboard at /.",
     lifespan=lifespan,
 )
 
 
+# ---------- Schemas ----------
 class Features(BaseModel):
-    age: int = Field(..., ge=18, le=100, examples=[28])
+    age: int = Field(..., ge=18, le=100, examples=[32])
     priors_count: int = Field(..., ge=0, le=40, examples=[2])
     c_charge_degree: Literal["F", "M"] = Field(..., description="F = felony, M = misdemeanor")
 
@@ -58,33 +74,58 @@ class Defendant(Features):
     race: Literal["African-American", "Caucasian"]
 
 
+class Batch(BaseModel):
+    rows: list[Defendant] = Field(..., min_length=1, max_length=5000)
+
+
+# ---------- Scoring ----------
+def score_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Score many defendants with both registered versions."""
+    proba = STATE["challenger"].predict_proba(df[FEATURES])[:, 1]
+    champ = STATE["champion"].predict(df[FEATURES + [cfg.SENSITIVE]])
+    out = df.copy()
+    out["logreg_probability"] = proba.round(3)
+    out["challenger_high_risk"] = proba >= DECISION_THRESHOLD
+    out["champion_high_risk"] = champ["high_risk"].astype(bool).to_numpy()
+    return out
+
+
 def score(d: Defendant) -> dict:
-    df = pd.DataFrame([d.model_dump()])
-    proba = float(MODELS["challenger"].predict_proba(df[FEATURES])[:, 1][0])
-    champ = MODELS["champion"].predict(df)
+    r = score_frame(pd.DataFrame([d.model_dump()])).iloc[0]
+    v = STATE["versions"]
     return {
-        "logreg_probability": round(proba, 3),
-        f"v{MODELS['challenger_version']}_challenger_logreg": {
-            "high_risk": proba >= DECISION_THRESHOLD,
+        "logreg_probability": float(r["logreg_probability"]),
+        f"v{v['challenger']}_challenger_logreg": {
+            "high_risk": bool(r["challenger_high_risk"]),
             "rule": f"high risk if p >= {DECISION_THRESHOLD}, same cut-off for everyone",
         },
-        f"v{MODELS['champion_version']}_champion_threshold_optimizer": {
-            "high_risk": bool(champ["high_risk"].iloc[0]),
+        f"v{v['champion']}_champion_threshold_optimizer": {
+            "high_risk": bool(r["champion_high_risk"]),
             "rule": "group-specific cut-offs (equalized odds); uses race at prediction time",
         },
     }
 
 
-@app.get("/")
-def info():
-    return {
-        "project": "F1 - The impossibility result in practice (COMPAS)",
-        "registered_model": REGISTERED_MODEL,
-        "champion": f"v{MODELS['champion_version']} (LR + ThresholdOptimizer)",
-        "challenger": f"v{MODELS['challenger_version']} (LR, one cut-off)",
-        "data_source": "ProPublica, compas-analysis (2016), compas-scores-two-years.csv",
-        "warning": "Educational demo. Not for real pre-trial decisions.",
-    }
+# ---------- Pages ----------
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home():
+    return (STATIC / "dashboard.html").read_text(encoding="utf-8")
+
+
+@app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+def dashboard():
+    return home()
+
+
+# ---------- Public API (also used by the dashboard) ----------
+@app.get("/api/health")
+def health():
+    v = STATE["versions"]
+    return {"status": "ok", "registered_model": REGISTERED_MODEL,
+            "champion": f"v{v['champion']} (LR + ThresholdOptimizer)",
+            "challenger": f"v{v['challenger']} (LR, one cut-off)",
+            "data_source": "ProPublica, compas-analysis (2016), compas-scores-two-years.csv",
+            "warning": "Educational demo. Not for real pre-trial decisions."}
 
 
 @app.post("/predict")
@@ -97,7 +138,7 @@ def predict(d: Defendant):
 def what_if(f: Features):
     """Same person, both groups: does the decision change with race only?"""
     results = {g: score(Defendant(**f.model_dump(), race=g)) for g in cfg.GROUPS}
-    champ_key = f"v{MODELS['champion_version']}_champion_threshold_optimizer"
+    champ_key = f"v{STATE['versions']['champion']}_champion_threshold_optimizer"
     differs = len({r[champ_key]["high_risk"] for r in results.values()}) > 1
     return {
         "input": f.model_dump(),
@@ -108,19 +149,23 @@ def what_if(f: Features):
     }
 
 
+@app.post("/api/predict-batch")
+def predict_batch(b: Batch):
+    """Score up to 5,000 defendants at once with both versions."""
+    df = score_frame(pd.DataFrame([r.model_dump() for r in b.rows]))
+    return {"versions": STATE["versions"], "results": json.loads(df.to_json(orient="records"))}
+
+
 @app.get("/fairness")
 def fairness():
     """Per-group audit results on the test split, for the three audited models."""
     cols = ["group", "n", "base_rate", "selection_rate", "TPR", "FPR", "FNR", "PPV"]
     out = {}
-    for name in AUDITED:
-        t = pd.read_csv(cfg.TABLES_DIR / f"{name}_by_group.csv")
-        with open(cfg.TABLES_DIR / f"{name}_summary.json") as fh:
-            s = json.load(fh)
+    for name, m in STATE["bundle"]["models"].items():
         out[name] = {
-            "per_group": t[cols].round(3).to_dict(orient="records"),
-            "equalized_odds_difference": round(s["equalized_odds_difference"], 3),
-            "PPV_diff": round(s["PPV_diff"], 3),
+            "per_group": [{k: r[k] for k in cols} for r in m["per_group"]],
+            "equalized_odds_difference": round(m["summary"]["equalized_odds_difference"], 3),
+            "PPV_diff": round(m["summary"]["PPV_diff"], 3),
         }
     return {"split": "test", "fairness_gate": f"EOD <= {cfg.EOD_GATE}", "models": out}
 
@@ -128,3 +173,49 @@ def fairness():
 @app.get("/model-card", response_class=PlainTextResponse)
 def model_card():
     return (cfg.MODEL_CARD_DIR / "MODEL_CARD.md").read_text(encoding="utf-8")
+
+
+# ---------- Dashboard data ----------
+@app.get("/api/results", include_in_schema=False)
+def results():
+    return STATE["bundle"]
+
+
+@app.get("/api/dashboard-data", include_in_schema=False)
+def dashboard_data():
+    return STATE["bundle"]
+
+
+@app.get("/api/test-predictions", include_in_schema=False)
+def test_predictions():
+    return STATE["test_predictions"]
+
+
+@app.get("/api/sample")
+def sample(n: int = Query(25, ge=1, le=500)):
+    """Random defendants from the test split (inputs + actual outcome), for batch demos."""
+    return {"rows": dd.sample_defendants(n)}
+
+
+@app.get("/api/registry")
+def registry():
+    """All versions of the registered model, with aliases and fairness tags (live from MLflow)."""
+    client = MlflowClient()
+    versions = []
+    for mv in client.search_model_versions(f"name='{REGISTERED_MODEL}'"):
+        try:
+            run_name = client.get_run(mv.run_id).info.run_name
+        except Exception:
+            run_name = None
+        versions.append({
+            "version": int(mv.version),
+            "aliases": list(getattr(mv, "aliases", None) or []),
+            "run_id": mv.run_id,
+            "run_name": run_name,
+            "created": mv.creation_timestamp,
+            "status": mv.status,
+            "description": mv.description or "",
+            "tags": dict(mv.tags or {}),
+        })
+    versions.sort(key=lambda v: -v["version"])
+    return {"name": REGISTERED_MODEL, "versions": versions}
