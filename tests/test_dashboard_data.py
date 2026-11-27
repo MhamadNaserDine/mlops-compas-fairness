@@ -19,7 +19,10 @@ def test_overall_accuracy_on_a_toy_set():
 
 def test_decision_rules_are_plain_numbers():
     op = lambda t: SimpleNamespace(threshold=t)  # noqa: E731
-    rule = {"p_ignore": 0.25, "prediction_constant": 0.35, "p0": 0.3, "operation0": op(0.50), "p1": 0.7, "operation1": op(0.48)}
+    rule = {
+        "p_ignore": 0.25, "prediction_constant": 0.35,
+        "p0": 0.3, "operation0": op(0.50), "p1": 0.7, "operation1": op(0.48),
+    }
     fair = SimpleNamespace(interpolated_thresholder_=SimpleNamespace(interpolation_dict={"A": rule}))
     rules = dd.decision_rules(fair)
     assert rules["A"]["p_ignore"] == 0.25

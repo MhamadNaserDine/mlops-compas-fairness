@@ -57,8 +57,9 @@ def test_split_is_reproducible_stratified_and_disjoint():
     assert (len(train), len(test)) == (3694, 1584)              # 70/30
     assert not set(train["id"]) & set(test["id"])               # no leakage
     for g in cfg.GROUPS:                                        # stratified by race x outcome
-        rate = lambda d: d.loc[d["race"] == g, cfg.TARGET].mean()  # noqa: E731
-        assert abs(rate(train) - rate(test)) < 0.01
+        rate_train = train.loc[train["race"] == g, cfg.TARGET].mean()
+        rate_test = test.loc[test["race"] == g, cfg.TARGET].mean()
+        assert abs(rate_train - rate_test) < 0.01
 
 
 @needs_raw

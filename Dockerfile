@@ -13,13 +13,13 @@ ENV UV_LINK_MODE=copy \
 
 # 1) Dependencies only (cached layer: rebuilt only if uv.lock changes)
 COPY pyproject.toml uv.lock .python-version README.md ./
-RUN uv sync --frozen --no-install-project
+RUN uv sync --frozen --no-install-project --no-dev
 
 # 2) Project code
 COPY src ./src
 COPY app ./app
 COPY model_card/MODEL_CARD_TEMPLATE.md ./model_card/
-RUN uv sync --frozen
+RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
 

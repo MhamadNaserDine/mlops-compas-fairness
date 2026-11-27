@@ -51,7 +51,11 @@ def test_what_if_demo_case_depends_on_race(client):
 
 
 def test_batch_scoring(client):
-    rows = [{**PERSON, "race": "African-American"}, {**PERSON, "race": "Caucasian"}, {**PERSON, "age": 60, "race": "Caucasian"}]
+    rows = [
+        {**PERSON, "race": "African-American"},
+        {**PERSON, "race": "Caucasian"},
+        {**PERSON, "age": 60, "race": "Caucasian"},
+    ]
     results = client.post("/api/predict-batch", json={"rows": rows}).json()["results"]
     assert len(results) == 3
     assert {"logreg_probability", "challenger_high_risk", "champion_high_risk"} <= set(results[0])
@@ -62,6 +66,7 @@ def test_batch_rejects_invalid_rows(client):
 
 
 def test_fairness_and_registry_endpoints(client):
-    assert set(client.get("/fairness").json()["models"]) == {"vendor_decile_ge5", "logreg", "logreg_threshold_optimizer"}
+    models = set(client.get("/fairness").json()["models"])
+    assert models == {"vendor_decile_ge5", "logreg", "logreg_threshold_optimizer"}
     versions = client.get("/api/registry").json()["versions"]
     assert any("champion" in v["aliases"] for v in versions)

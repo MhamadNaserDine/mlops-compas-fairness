@@ -1,7 +1,7 @@
 [project]
 name = "compas-fairness"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Equalized odds vs calibration on COMPAS: fairness audit, ThresholdOptimizer mitigation, MLflow registry with a fairness gate, and an interactive dashboard."
 readme = "README.md"
 authors = [
     { name = "Mhamad Naser Dine", email = "158051320+MhamadNaserDine@users.noreply.github.com" }
@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.scripts]
-compas-fairness = "compas_fairness:main"
+compas-pipeline = "compas_fairness.pipeline:main"
+compas-dashboard = "compas_fairness.serve:main"
 
 [build-system]
 requires = ["uv_build>=0.12.15,<0.13.0"]
@@ -34,4 +35,19 @@ filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning", "ignore::
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E731",  # small lambdas are used on purpose (ProPublica filters, table helpers)
+    "B905",  # zip() over equal-length columns
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/compas_fairness/model_card.py" = ["B007"]  # loop variables are used inside DataFrame.query strings

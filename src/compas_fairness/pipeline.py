@@ -7,8 +7,7 @@ the @champion / @challenger aliases move to the newest versions.
 """
 import time
 
-from compas_fairness import (calibration, data, mitigate, model_card, tracking,
-                             train_logreg, vendor_audit)
+from compas_fairness import calibration, data, mitigate, model_card, tracking, train_logreg, vendor_audit
 
 STEPS = [
     ("b. Data: download, ProPublica filters, stratified split", data.main),

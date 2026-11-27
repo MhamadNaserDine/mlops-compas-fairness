@@ -1,0 +1,62 @@
+# Continuous integration: on every push and pull request, rebuild the whole project
+# from scratch on a clean Linux machine and refuse it if the fairness gate fails.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:        # "Run workflow" button in the Actions tab
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline:
+    name: Lint, pipeline, fairness gate, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 and the locked dependencies
+        run: uv sync --frozen
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      - name: Run the pipeline (data, audits, mitigation, MLflow registry, model card)
+        run: uv run compas-pipeline
+
+      - name: Fairness gate (champion must have equalized-odds difference <= 0.10)
+        run: uv run pytest tests/test_fairness_results.py -k "gate" -v
+
+      - name: All tests
+        run: uv run pytest
+
+      - name: Upload results (tables, figures, model card)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            reports/
+            model_card/MODEL_CARD.md
+          if-no-files-found: warn
+
+  docker:
+    name: Docker image builds
+    needs: pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the demo image (runs the full pipeline inside)
+        run: docker build -t compas-fairness-demo .

@@ -1,5 +1,12 @@
 # COMPAS Fairness: The Impossibility Result in Practice
 
+[![CI](https://github.com/MhamadNaserDine/mlops-compas-fairness/actions/workflows/ci.yml/badge.svg)](https://github.com/MhamadNaserDine/mlops-compas-fairness/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![uv](https://img.shields.io/badge/packaged%20with-uv-DE5FE9)
+![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2?logo=mlflow&logoColor=white)
+![Fairlearn](https://img.shields.io/badge/fairness-Fairlearn-5C2D91)
+![Docker](https://img.shields.io/badge/demo-Docker-2496ED?logo=docker&logoColor=white)
+
 MLOps final project (**Project F1**), USJ – ESIB, Fall 2026, by Mhamad Naser Dine.
 
 A risk score helps judges decide on pre-trial release. In 2016 ProPublica showed that
@@ -42,7 +49,7 @@ uv sync
 
 ## Run everything (steps b → h)
 ```
-uv run python -m compas_fairness.pipeline
+uv run compas-pipeline
 ```
 Takes under a minute. With the fixed seed (42) and `uv.lock`, every run gives the same numbers.
 
@@ -73,9 +80,10 @@ and the model card is logged with the @champion version.
 ## Demo application
 Run the pipeline first, then:
 ```
-uv run uvicorn app.main:app --reload
+uv run compas-dashboard
 ```
-Open **http://127.0.0.1:8000** for the interactive console (API documentation at `/docs`).
+The browser opens **http://127.0.0.1:8000** by itself once the models are loaded (API documentation at `/docs`).
+During development, `uv run uvicorn app.main:app --reload` restarts the server on every code change.
 
 | Section | What it does |
 |---|---|
@@ -103,10 +111,29 @@ Open http://127.0.0.1:8000/docs. Stop with `docker stop compas-demo`.
 
 The first build takes several minutes (dependencies); later builds reuse the cache.
 
+## Tests and continuous integration
+```
+uv run pytest          # 33 tests
+uv run ruff check .    # code quality
+```
+| Test file | What it checks |
+|---|---|
+| `tests/test_data.py` | ProPublica filters (7,214 → 6,172 → 5,278 rows), reproducible stratified split without leakage |
+| `tests/test_metrics.py` | per-group TPR, FPR, PPV and equalized-odds difference on a hand-checked example; bootstrap CIs |
+| `tests/test_fairness_results.py` | the report's findings: Chouldechova's identity, ProPublica's FPR gap, Northpointe's calibration, the fairness gate, the cost of mitigation |
+| `tests/test_dashboard_data.py` | data served to the dashboard |
+| `tests/test_api.py` | the API with the models loaded from the MLflow registry |
+
+On every push, [GitHub Actions](.github/workflows/ci.yml) installs the locked dependencies on a clean Linux machine,
+runs ruff, **reruns the whole pipeline, blocks the build if the champion fails the fairness gate
+(equalized-odds difference ≤ 0.10)**, runs all tests, uploads the results, and builds the Docker image.
+
 ## Project structure
 ```
 src/compas_fairness/   config, data, metrics, vendor_audit, train_logreg, calibration,
-                       mitigate, pyfunc_model, tracking, model_card, pipeline, dashboard_data
+                       mitigate, pyfunc_model, tracking, model_card, pipeline, dashboard_data, serve
+tests/                 pytest suite (data, metrics, fairness findings, API)
+.github/workflows/      CI: lint, pipeline, fairness gate, tests, Docker build
 app/main.py            FastAPI app (loads @champion / @challenger from MLflow)
 app/static/            dashboard.html, the interactive console
 reports/               report.md, figures/, tables/

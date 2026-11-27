@@ -20,3 +20,7 @@ Thumbs.db
 .DS_Store
 
 models/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
