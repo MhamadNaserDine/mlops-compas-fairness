@@ -1,7 +1,7 @@
 # Monitoring stack (Course 8): API + Prometheus + Grafana
 #   docker compose up -d --build          start everything
 #   uv run compas-simulate                send traffic from the laptop
-#   docker compose --profile simulate up simulator   ...or from a container
+#   docker compose --profile simulate run --rm simulator   ...or from a container
 #
 #   API         http://localhost:8000        (dashboard, /metrics)
 #   Prometheus  http://localhost:9090        (raw metrics, PromQL)
@@ -59,7 +59,8 @@ services:
   simulator:                                 # optional: only with --profile simulate
     image: compas-fairness:latest
     profiles: ["simulate"]
-    command: ["compas-simulate", "--url", "http://api:8000"]
+    entrypoint: ["compas-simulate", "--url", "http://api:8000"]   # extra options are appended:
+    #   docker compose --profile simulate run --rm simulator --interval 0.3
     depends_on:
       api:
         condition: service_healthy
