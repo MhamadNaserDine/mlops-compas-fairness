@@ -1,0 +1,69 @@
+# Monitoring stack (Course 8): API + Prometheus + Grafana
+#   docker compose up -d --build          start everything
+#   uv run compas-simulate                send traffic from the laptop
+#   docker compose --profile simulate up simulator   ...or from a container
+#
+#   API         http://localhost:8000        (dashboard, /metrics)
+#   Prometheus  http://localhost:9090        (raw metrics, PromQL)
+#   Grafana     http://localhost:3000        (live dashboards)
+
+services:
+  api:
+    build: .
+    image: compas-fairness:latest
+    ports:
+      - "8000:8000"
+    environment:
+      COMPAS_LOG_DIR: /app/logs
+    volumes:
+      - prediction-logs:/app/logs          # prediction log + delayed labels survive restarts
+    healthcheck:                             # readiness: the models are loaded and answering
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports:
+      - "3000:3000"
+    environment:
+      # Demo only: open without login. Never do this on a real server.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/compas-monitoring.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  simulator:                                 # optional: only with --profile simulate
+    image: compas-fairness:latest
+    profiles: ["simulate"]
+    command: ["compas-simulate", "--url", "http://api:8000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  prediction-logs:
+  prometheus-data:

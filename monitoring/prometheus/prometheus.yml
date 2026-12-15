@@ -1,0 +1,12 @@
+# Prometheus pulls (scrapes) /metrics from the API every 5 seconds (Course 8: pull model).
+global:
+  scrape_interval: 5s          # short for the demo; 15-30s is usual in production
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: compas-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]
+        labels:
+          service: compas-risk
