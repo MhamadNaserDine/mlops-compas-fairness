@@ -1,0 +1,160 @@
+# Alert rules (Course 8): a rule fires only when its condition stays true for the whole `for:` time.
+# `for:` values are short so the alerts fire during a 3-minute simulator run;
+# in production they would be 15m+ (drift, fairness) and 5m (service).
+# Severity: critical = act now, warning = look today, info = keep an eye on it.
+# Every alert links to its runbook: what it means, what to check, what to do.
+
+groups:
+  - name: service                       # layer 2: is the API answering, fast and without errors?
+    rules:
+      - alert: ApiDown
+        expr: up{job="compas-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          layer: service
+        annotations:
+          summary: "The COMPAS API is not answering Prometheus scrapes"
+          description: "No /metrics response from {{ $labels.instance }} for 1 minute."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#apidown"
+
+      - alert: HighErrorRate
+        expr: |
+          (sum(rate(http_requests_total{status=~"5.."}[2m])) or vector(0))
+            / clamp_min(sum(rate(http_requests_total[2m])), 1e-9) > 0.05
+          and sum(rate(http_requests_total[2m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+          layer: service
+        annotations:
+          summary: "More than 5% of API requests fail with a server error"
+          description: "5xx share is {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#higherrorrate"
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+          layer: service
+        annotations:
+          summary: "p95 latency above 1 second"
+          description: "95% of requests take up to {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#highlatencyp95"
+
+  - name: drift                         # layer 3: inputs and outputs vs the reference (no labels needed)
+    rules:
+      - alert: InputDriftAct
+        expr: |
+          drift_psi{signal=~"age|priors_count|charge|group_mix"} > 0.25
+          and on() drift_window_size >= 100
+        for: 1m
+        labels:
+          severity: warning
+          layer: model
+        annotations:
+          summary: "Input drift on {{ $labels.signal }} (PSI above 0.25)"
+          description: "PSI {{ $value | printf \"%.2f\" }}: the people being scored differ from the training population."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#inputdriftact"
+
+      - alert: InputDriftWatch
+        expr: |
+          drift_psi{signal=~"age|priors_count|charge|group_mix"} > 0.10
+          and drift_psi{signal=~"age|priors_count|charge|group_mix"} <= 0.25
+          and on() drift_window_size >= 100
+        for: 2m
+        labels:
+          severity: info
+          layer: model
+        annotations:
+          summary: "Moderate input shift on {{ $labels.signal }} (PSI 0.10-0.25)"
+          description: "PSI {{ $value | printf \"%.2f\" }}: watch it, no action yet."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#inputdriftwatch"
+
+      - alert: OutputDrift
+        expr: |
+          drift_psi{signal=~"score|decision"} > 0.25
+          and on() drift_window_size >= 100
+        for: 1m
+        labels:
+          severity: warning
+          layer: model
+        annotations:
+          summary: "The model's outputs moved ({{ $labels.signal }} PSI above 0.25)"
+          description: "PSI {{ $value | printf \"%.2f\" }}: scores or high-risk decisions differ from the test split."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#outputdrift"
+
+      - alert: ShadowDisagreement
+        expr: |
+          sum(rate(model_shadow_comparisons_total{agree="true"}[5m]))
+            / clamp_min(sum(rate(model_shadow_comparisons_total[5m])), 1e-9) < 0.70
+          and sum(rate(model_shadow_comparisons_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: info
+          layer: model
+        annotations:
+          summary: "Champion and challenger disagree on more than 30% of defendants"
+          description: "Agreement {{ $value | humanizePercentage }} (about 85% on the test split)."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#shadowdisagreement"
+
+  - name: performance_fairness          # layer 3-4: needs the delayed true outcomes
+    rules:
+      - alert: FairnessGateBreached
+        # EOD is only published once each group has 30+ labels; also require 300 in the window.
+        expr: |
+          fairness_eod{alias="champion"} > 0.10
+          and on() labelled_window_size >= 300
+        for: 1m
+        labels:
+          severity: critical
+          layer: fairness
+        annotations:
+          summary: "The champion fails the fairness gate in production (EOD above 0.10)"
+          description: "Live equalized-odds difference {{ $value | printf \"%.3f\" }} on the last labelled predictions (gate 0.10, test split 0.010)."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#fairnessgatebreached"
+
+      - alert: FprGapBetweenGroups
+        expr: |
+          abs(
+              perf_rate{alias="champion",metric="fpr",group="African-American"}
+            - on(alias, metric) perf_rate{alias="champion",metric="fpr",group="Caucasian"}
+          ) > 0.10
+          and on() labelled_window_size >= 300
+        for: 1m
+        labels:
+          severity: warning
+          layer: fairness
+        annotations:
+          summary: "False positive rates differ by more than 10 points between groups"
+          description: "FPR gap {{ $value | printf \"%.3f\" }}: one group's non-re-offenders are labelled high risk more often."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#fprgapbetweengroups"
+
+      - alert: AccuracyDrop
+        expr: |
+          perf_accuracy{alias="champion"} < 0.60
+          and on() labelled_window_size >= 300
+        for: 2m
+        labels:
+          severity: warning
+          layer: performance
+        annotations:
+          summary: "Champion accuracy below 60% on labelled predictions"
+          description: "Live accuracy {{ $value | humanizePercentage }} (0.638 on the test split)."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#accuracydrop"
+
+      - alert: LabelsStopped
+        # Predictions keep coming but no outcomes arrive: performance and fairness monitoring are blind.
+        expr: |
+          sum(rate(model_predictions_total{alias="champion"}[10m])) > 0
+          and on() (sum(rate(labels_received_total[10m])) or vector(0)) == 0
+        for: 10m
+        labels:
+          severity: warning
+          layer: performance
+        annotations:
+          summary: "Defendants are being scored but no true outcomes arrive"
+          description: "No labels for 10 minutes: live accuracy and fairness cannot be checked."
+          runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#labelsstopped"

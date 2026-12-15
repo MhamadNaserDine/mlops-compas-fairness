@@ -9,7 +9,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "graphTooltip": 1,
   "refresh": "5s",
@@ -20,7 +20,7 @@
   "panels": [
     {
       "type": "row",
-      "title": "Service health (RED: rate, errors, duration)",
+      "title": "Active alerts (Prometheus rules, runbooks in docs/runbooks.md)",
       "id": 1,
       "collapsed": false,
       "gridPos": {
@@ -33,9 +33,263 @@
     },
     {
       "type": "stat",
+      "title": "Firing alerts",
+      "description": "Alerts whose condition held for their whole 'for:' time.",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pending alerts",
+      "description": "Condition true, but not yet for long enough ('for:'): this is what stops false alarms.",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"pending\"}) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Alerts now",
+      "description": "One row per alert that is pending or firing. Open the runbook link from http://localhost:9090/alerts.",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 16,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "state"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "firing": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "pending": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "ALERTS",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "severity",
+            "desc": false
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "job": true,
+              "instance": true,
+              "service": true
+            },
+            "indexByName": {
+              "alertname": 0,
+              "alertstate": 1,
+              "severity": 2,
+              "layer": 3,
+              "signal": 4,
+              "alias": 5
+            },
+            "renameByName": {
+              "alertname": "alert",
+              "alertstate": "state"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Service health (RED: rate, errors, duration)",
+      "id": 5,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
       "title": "Requests / s",
       "description": "All API requests per second (Prometheus scrapes are not counted).",
-      "id": 2,
+      "id": 6,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -44,7 +298,7 @@
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 1
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -95,7 +349,7 @@
       "type": "stat",
       "title": "Error rate (5xx)",
       "description": "Share of requests that crashed on the server.",
-      "id": 3,
+      "id": 7,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -104,7 +358,7 @@
         "h": 5,
         "w": 4,
         "x": 4,
-        "y": 1
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -163,7 +417,7 @@
       "type": "stat",
       "title": "p95 latency",
       "description": "95% of requests are faster than this.",
-      "id": 4,
+      "id": 8,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -172,7 +426,7 @@
         "h": 5,
         "w": 4,
         "x": 8,
-        "y": 1
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -231,7 +485,7 @@
       "type": "timeseries",
       "title": "Requests / s by endpoint",
       "description": "",
-      "id": 5,
+      "id": 9,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -240,7 +494,7 @@
         "h": 5,
         "w": 12,
         "x": 12,
-        "y": 1
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -287,7 +541,7 @@
       "type": "timeseries",
       "title": "p95 latency by endpoint",
       "description": "",
-      "id": 6,
+      "id": 10,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -296,7 +550,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -343,7 +597,7 @@
       "type": "timeseries",
       "title": "Requests by status code",
       "description": "",
-      "id": 7,
+      "id": 11,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -352,7 +606,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -398,13 +652,13 @@
     {
       "type": "row",
       "title": "Model outputs (no labels needed)",
-      "id": 8,
+      "id": 12,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 12
+        "y": 19
       },
       "panels": []
     },
@@ -412,7 +666,7 @@
       "type": "stat",
       "title": "Loaded versions",
       "description": "MLflow registry aliases served by the API.",
-      "id": 9,
+      "id": 13,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -421,7 +675,7 @@
         "h": 6,
         "w": 4,
         "x": 0,
-        "y": 13
+        "y": 20
       },
       "fieldConfig": {
         "defaults": {
@@ -470,7 +724,7 @@
       "type": "stat",
       "title": "Champion / challenger agreement",
       "description": "Shadow comparison (Course 4): same defendant, same decision from both versions.",
-      "id": 10,
+      "id": 14,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -479,7 +733,7 @@
         "h": 6,
         "w": 4,
         "x": 4,
-        "y": 13
+        "y": 20
       },
       "fieldConfig": {
         "defaults": {
@@ -539,7 +793,7 @@
       "type": "timeseries",
       "title": "High-risk share by group (champion)",
       "description": "Selection rate per group: a change here is output drift.",
-      "id": 11,
+      "id": 15,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -548,7 +802,7 @@
         "h": 6,
         "w": 8,
         "x": 8,
-        "y": 13
+        "y": 20
       },
       "fieldConfig": {
         "defaults": {
@@ -597,7 +851,7 @@
       "type": "timeseries",
       "title": "Mean risk score by group",
       "description": "Average logistic-regression probability.",
-      "id": 12,
+      "id": 16,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -606,7 +860,7 @@
         "h": 6,
         "w": 8,
         "x": 16,
-        "y": 13
+        "y": 20
       },
       "fieldConfig": {
         "defaults": {
@@ -654,7 +908,7 @@
       "type": "timeseries",
       "title": "Defendants scored / s by group",
       "description": "",
-      "id": 13,
+      "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -663,7 +917,7 @@
         "h": 6,
         "w": 8,
         "x": 0,
-        "y": 19
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -710,7 +964,7 @@
       "type": "timeseries",
       "title": "Mean age by group (input)",
       "description": "A fast, raw view of covariate drift.",
-      "id": 14,
+      "id": 18,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -719,7 +973,7 @@
         "h": 6,
         "w": 8,
         "x": 8,
-        "y": 19
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -765,7 +1019,7 @@
       "type": "timeseries",
       "title": "Mean prior offences by group (input)",
       "description": "",
-      "id": 15,
+      "id": 19,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -774,7 +1028,7 @@
         "h": 6,
         "w": 8,
         "x": 16,
-        "y": 19
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -819,13 +1073,13 @@
     {
       "type": "row",
       "title": "Drift: production window vs reference (PSI, KS D)",
-      "id": 16,
+      "id": 20,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 32
       },
       "panels": []
     },
@@ -833,7 +1087,7 @@
       "type": "timeseries",
       "title": "PSI by signal",
       "description": "Population Stability Index. Below 0.10 stable, 0.10-0.25 watch, above 0.25 act.",
-      "id": 17,
+      "id": 21,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -842,7 +1096,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
@@ -906,7 +1160,7 @@
       "type": "bargauge",
       "title": "PSI now",
       "description": "Current PSI for each signal.",
-      "id": 18,
+      "id": 22,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -915,7 +1169,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 26
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
@@ -973,7 +1227,7 @@
       "type": "timeseries",
       "title": "KS D (numeric signals)",
       "description": "Kolmogorov-Smirnov distance: alert on its size, not its p-value.",
-      "id": 19,
+      "id": 23,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -982,7 +1236,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 26
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
@@ -1029,13 +1283,13 @@
     {
       "type": "row",
       "title": "Performance & fairness (delayed labels)",
-      "id": 20,
+      "id": 24,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 41
       },
       "panels": []
     },
@@ -1043,7 +1297,7 @@
       "type": "timeseries",
       "title": "Live equalized-odds difference",
       "description": "Max of |TPR gap| and |FPR gap| between groups on labelled predictions. Gate: 0.10.",
-      "id": 21,
+      "id": 25,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1052,7 +1306,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 42
       },
       "fieldConfig": {
         "defaults": {
@@ -1112,7 +1366,7 @@
       "type": "timeseries",
       "title": "Live false positive rate by group (champion)",
       "description": "Share of non-re-offenders labelled high risk.",
-      "id": 22,
+      "id": 26,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1121,7 +1375,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 35
+        "y": 42
       },
       "fieldConfig": {
         "defaults": {
@@ -1170,7 +1424,7 @@
       "type": "timeseries",
       "title": "Live true positive rate by group (champion)",
       "description": "Share of re-offenders labelled high risk.",
-      "id": 23,
+      "id": 27,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1179,7 +1433,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 35
+        "y": 42
       },
       "fieldConfig": {
         "defaults": {
@@ -1228,7 +1482,7 @@
       "type": "timeseries",
       "title": "Live accuracy",
       "description": "",
-      "id": 24,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1237,7 +1491,7 @@
         "h": 6,
         "w": 8,
         "x": 0,
-        "y": 43
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
@@ -1286,7 +1540,7 @@
       "type": "timeseries",
       "title": "Live base rate by group",
       "description": "Share of labelled defendants who re-offended: P(Y) per group.",
-      "id": 25,
+      "id": 29,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1295,7 +1549,7 @@
         "h": 6,
         "w": 8,
         "x": 8,
-        "y": 43
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
@@ -1344,7 +1598,7 @@
       "type": "stat",
       "title": "Labels in window",
       "description": "Outcomes used for the live metrics (needs 30+ per group).",
-      "id": 26,
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1353,7 +1607,7 @@
         "h": 6,
         "w": 4,
         "x": 16,
-        "y": 43
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
@@ -1402,7 +1656,7 @@
       "type": "stat",
       "title": "Labels received / s",
       "description": "True outcomes arriving late (label delay).",
-      "id": 27,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1411,7 +1665,7 @@
         "h": 6,
         "w": 4,
         "x": 20,
-        "y": 43
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {

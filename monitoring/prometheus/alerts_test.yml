@@ -1,0 +1,84 @@
+# Unit tests for the alert rules, run with Prometheus' own tool:
+#   docker run --rm -v "${PWD}/monitoring/prometheus:/etc/prometheus" --entrypoint promtool prom/prometheus:v3.1.0 test rules /etc/prometheus/alerts_test.yml
+# Each test feeds fake metric values (one sample every 15 s) and checks which alerts fire, and when.
+
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # 1. Fairness gate: EOD jumps from 0.05 to 0.15 at 2m15s with 1000 labels -> pending first, firing after 1 minute.
+  - interval: 15s
+    input_series:
+      - series: 'fairness_eod{alias="champion"}'
+        values: '0.05x8 0.15x12'
+      - series: 'labelled_window_size'
+        values: '1000x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: FairnessGateBreached
+        exp_alerts: []
+      - eval_time: 2m45s                 # true for 30 s only: still pending, not firing
+        alertname: FairnessGateBreached
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: FairnessGateBreached
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              layer: fairness
+              alias: champion
+            exp_annotations:
+              summary: "The champion fails the fairness gate in production (EOD above 0.10)"
+              description: "Live equalized-odds difference 0.150 on the last labelled predictions (gate 0.10, test split 0.010)."
+              runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#fairnessgatebreached"
+
+  # 2. Same EOD, but only 100 labels in the window -> too few to trust: no alert.
+  - interval: 15s
+    input_series:
+      - series: 'fairness_eod{alias="champion"}'
+        values: '0.15x20'
+      - series: 'labelled_window_size'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FairnessGateBreached
+        exp_alerts: []
+
+  # 3. Covariate drift: age PSI 0.70 on a full window -> InputDriftAct fires; the "watch" alert does not.
+  - interval: 15s
+    input_series:
+      - series: 'drift_psi{signal="age"}'
+        values: '0.70x20'
+      - series: 'drift_psi{signal="charge"}'
+        values: '0.01x20'
+      - series: 'drift_window_size'
+        values: '500x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: InputDriftAct
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              layer: model
+              signal: age
+            exp_annotations:
+              summary: "Input drift on age (PSI above 0.25)"
+              description: "PSI 0.70: the people being scored differ from the training population."
+              runbook_url: "https://github.com/MhamadNaserDine/mlops-compas-fairness/blob/main/docs/runbooks.md#inputdriftact"
+      - eval_time: 3m
+        alertname: InputDriftWatch
+        exp_alerts: []
+
+  # 4. Large PSI but the window has only 50 defendants -> noise, no alert.
+  - interval: 15s
+    input_series:
+      - series: 'drift_psi{signal="age"}'
+        values: '0.70x20'
+      - series: 'drift_window_size'
+        values: '50x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: InputDriftAct
+        exp_alerts: []

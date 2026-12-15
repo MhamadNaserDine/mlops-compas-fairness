@@ -3,6 +3,9 @@ global:
   scrape_interval: 5s          # short for the demo; 15-30s is usual in production
   evaluation_interval: 5s
 
+rule_files:
+  - alerts.yml                 # alert rules + runbooks (docs/runbooks.md)
+
 scrape_configs:
   - job_name: compas-api
     metrics_path: /metrics
