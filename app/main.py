@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 
 from compas_fairness import config as cfg
 from compas_fairness import dashboard_data as dd
-from compas_fairness import monitoring
+from compas_fairness import drift, monitoring
 from compas_fairness.mitigate import TO_PATH
 from compas_fairness.tracking import REGISTERED_MODEL, TRACKING_URI
 from compas_fairness.train_logreg import DECISION_THRESHOLD, FEATURES, MODEL_PATH
@@ -45,11 +45,14 @@ async def lifespan(app: FastAPI):
         alias: client.get_model_version_by_alias(REGISTERED_MODEL, alias).version
         for alias in ("champion", "challenger")
     }
+    monitoring.set_model_info(STATE["versions"])
     STATE["champion"] = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@champion")
     STATE["challenger"] = mlflow.sklearn.load_model(f"models:/{REGISTERED_MODEL}@challenger")
 
     fair = joblib.load(TO_PATH)
     STATE["test_predictions"] = dd.test_predictions(joblib.load(MODEL_PATH), fair)
+    # Drift reference = the test split scored by the models (Course 8)
+    STATE["drift"] = drift.DriftMonitor(drift.reference_frame(STATE["test_predictions"]))
     STATE["bundle"] = dd.results_bundle(
         accuracy=dd.overall_accuracy(STATE["test_predictions"]),
         rules=dd.decision_rules(fair),
@@ -86,19 +89,25 @@ class Batch(BaseModel):
 
 
 # ---------- Scoring ----------
-def score_frame(df: pd.DataFrame) -> pd.DataFrame:
-    """Score many defendants with both registered versions."""
+def score_frame(df: pd.DataFrame, record: bool = True) -> pd.DataFrame:
+    """Score many defendants with both registered versions.
+
+    record=True: real traffic, recorded in the model metrics (Course 8, layer 3).
+    """
     proba = STATE["challenger"].predict_proba(df[FEATURES])[:, 1]
     champ = STATE["champion"].predict(df[FEATURES + [cfg.SENSITIVE]])
     out = df.copy()
     out["logreg_probability"] = proba.round(3)
     out["challenger_high_risk"] = proba >= DECISION_THRESHOLD
     out["champion_high_risk"] = champ["high_risk"].astype(bool).to_numpy()
+    if record:
+        monitoring.record_predictions(out, STATE["versions"])
+        STATE["drift"].update(out)
     return out
 
 
-def score(d: Defendant) -> dict:
-    r = score_frame(pd.DataFrame([d.model_dump()])).iloc[0]
+def score(d: Defendant, record: bool = True) -> dict:
+    r = score_frame(pd.DataFrame([d.model_dump()]), record=record).iloc[0]
     v = STATE["versions"]
     return {
         "logreg_probability": float(r["logreg_probability"]),
@@ -144,7 +153,8 @@ def predict(d: Defendant):
 @app.post("/what-if")
 def what_if(f: Features):
     """Same person, both groups: does the decision change with race only?"""
-    results = {g: score(Defendant(**f.model_dump(), race=g)) for g in cfg.GROUPS}
+    # A demo tool, not real traffic: the same person scored twice is not recorded in the metrics.
+    results = {g: score(Defendant(**f.model_dump(), race=g), record=False) for g in cfg.GROUPS}
     champ_key = f"v{STATE['versions']['champion']}_champion_threshold_optimizer"
     differs = len({r[champ_key]["high_risk"] for r in results.values()}) > 1
     return {
@@ -175,6 +185,12 @@ def fairness():
             "PPV_diff": round(m["summary"]["PPV_diff"], 3),
         }
     return {"split": "test", "fairness_gate": f"EOD <= {cfg.EOD_GATE}", "models": out}
+
+
+@app.get("/api/drift")
+def drift_status():
+    """Drift of the last production defendants vs the test-split reference (PSI, KS D)."""
+    return STATE["drift"].status()
 
 
 @app.get("/model-card", response_class=PlainTextResponse)

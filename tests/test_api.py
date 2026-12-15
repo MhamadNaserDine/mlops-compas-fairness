@@ -70,3 +70,30 @@ def test_fairness_and_registry_endpoints(client):
     assert models == {"vendor_decile_ge5", "logreg", "logreg_threshold_optimizer"}
     versions = client.get("/api/registry").json()["versions"]
     assert any("champion" in v["aliases"] for v in versions)
+
+
+def _metric(client, key):
+    lines = [ln for ln in client.get("/metrics").text.splitlines() if ln.startswith(key)]
+    return float(lines[0].rsplit(" ", 1)[1]) if lines else 0.0
+
+
+def test_predictions_are_recorded_but_what_if_is_not(client):
+    """Real traffic (/predict) feeds the model metrics; the /what-if demo tool does not."""
+    key = 'model_shadow_comparisons_total{agree="'
+    total = lambda: _metric(client, key + 'true"}') + _metric(client, key + 'false"}')  # noqa: E731
+    before = total()
+    client.post("/predict", json={**PERSON, "race": "Caucasian"})
+    assert total() == before + 1
+    client.post("/what-if", json=PERSON)
+    assert total() == before + 1
+    assert 'model_info{alias="champion"' in client.get("/metrics").text
+
+
+def test_drift_endpoint_reports_psi_after_enough_traffic(client):
+    """Course 8: no drift score on a tiny window; PSI and KS D once 100+ defendants are scored."""
+    rows = [{**PERSON, "age": 20 + i % 40, "race": "African-American" if i % 2 else "Caucasian"} for i in range(120)]
+    client.post("/api/predict-batch", json={"rows": rows})
+    status = client.get("/api/drift").json()
+    assert status["window_size"] >= 100 and status["reference_size"] > 1000
+    assert {"score", "age", "priors_count", "decision"} <= set(status["signals"])
+    assert "drift_psi{signal=\"age\"}" in client.get("/metrics").text

@@ -2,8 +2,10 @@
 import pytest
 
 pytest.importorskip("prometheus_client")
+import pandas as pd  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from prometheus_client import generate_latest  # noqa: E402
 
 from compas_fairness import monitoring  # noqa: E402
 
@@ -66,3 +68,35 @@ def test_builtin_pages_keep_their_route_name(client):
     text = client.get("/metrics").text
     assert 'http_requests_total{endpoint="/openapi.json",method="GET",status="200"}' in text
     assert "http_requests_created" not in text           # timestamp series disabled
+
+
+def _scored(rows):
+    cols = ["age", "priors_count", "c_charge_degree", "race",
+            "logreg_probability", "challenger_high_risk", "champion_high_risk"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def test_record_predictions_counts_decisions_inputs_and_agreement():
+    versions = {"champion": "4", "challenger": "3"}
+    text0 = generate_latest().decode()
+    monitoring.record_predictions(_scored([
+        (32, 2, "F", "Caucasian", 0.459, False, True),          # versions disagree
+        (55, 0, "M", "African-American", 0.211, False, False),  # versions agree
+    ]), versions)
+    text = generate_latest().decode()
+    champ_high_c = 'model_predictions_total{model_version="4",alias="champion",group="Caucasian",decision="high"}'
+    assert _value(text, champ_high_c) == _value(text0, champ_high_c) + 1
+    for agree, n in (("true", 1), ("false", 1)):
+        key = f'model_shadow_comparisons_total{{agree="{agree}"}}'
+        assert _value(text, key) == _value(text0, key) + n
+    charge = 'model_input_charge_total{group="African-American",charge="M"}'
+    assert _value(text, charge) == _value(text0, charge) + 1
+    assert 'model_score_bucket{group="Caucasian",le="0.5"}' in text
+    assert 'model_input_age_bucket{group="African-American",le="60.0"}' in text
+
+
+def test_model_info_shows_loaded_versions():
+    monitoring.set_model_info({"champion": "4", "challenger": "3"})
+    text = generate_latest().decode()
+    assert 'model_info{alias="champion",version="4"} 1.0' in text
+    assert 'model_info{alias="challenger",version="3"} 1.0' in text
