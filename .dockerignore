@@ -10,3 +10,4 @@ mlartifacts/
 mlflow.db
 reports/
 model_card/MODEL_CARD.md
+logs/

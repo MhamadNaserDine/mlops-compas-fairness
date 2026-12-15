@@ -20,14 +20,14 @@ from typing import Literal
 import joblib
 import mlflow
 import pandas as pd
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from mlflow import MlflowClient
 from pydantic import BaseModel, Field
 
 from compas_fairness import config as cfg
 from compas_fairness import dashboard_data as dd
-from compas_fairness import drift, monitoring
+from compas_fairness import drift, monitoring, prediction_log
 from compas_fairness.mitigate import TO_PATH
 from compas_fairness.tracking import REGISTERED_MODEL, TRACKING_URI
 from compas_fairness.train_logreg import DECISION_THRESHOLD, FEATURES, MODEL_PATH
@@ -53,6 +53,8 @@ async def lifespan(app: FastAPI):
     STATE["test_predictions"] = dd.test_predictions(joblib.load(MODEL_PATH), fair)
     # Drift reference = the test split scored by the models (Course 8)
     STATE["drift"] = drift.DriftMonitor(drift.reference_frame(STATE["test_predictions"]))
+    # Prediction log + delayed labels (Course 8); COMPAS_LOG_DIR lets tests use a temp folder
+    STATE["log"] = prediction_log.PredictionLog(Path(os.environ.get("COMPAS_LOG_DIR", cfg.PROJECT_ROOT / "logs")))
     STATE["bundle"] = dd.results_bundle(
         accuracy=dd.overall_accuracy(STATE["test_predictions"]),
         rules=dd.decision_rules(fair),
@@ -88,6 +90,15 @@ class Batch(BaseModel):
     rows: list[Defendant] = Field(..., min_length=1, max_length=5000)
 
 
+class Feedback(BaseModel):
+    request_id: str = Field(..., min_length=8, max_length=64)
+    two_year_recid: Literal[0, 1] = Field(..., description="True outcome: 1 = re-offended within two years")
+
+
+class FeedbackBatch(BaseModel):
+    items: list[Feedback] = Field(..., min_length=1, max_length=5000)
+
+
 # ---------- Scoring ----------
 def score_frame(df: pd.DataFrame, record: bool = True) -> pd.DataFrame:
     """Score many defendants with both registered versions.
@@ -103,6 +114,7 @@ def score_frame(df: pd.DataFrame, record: bool = True) -> pd.DataFrame:
     if record:
         monitoring.record_predictions(out, STATE["versions"])
         STATE["drift"].update(out)
+        out["request_id"] = STATE["log"].log_predictions(out, STATE["versions"])
     return out
 
 
@@ -110,6 +122,7 @@ def score(d: Defendant, record: bool = True) -> dict:
     r = score_frame(pd.DataFrame([d.model_dump()]), record=record).iloc[0]
     v = STATE["versions"]
     return {
+        **({"request_id": r["request_id"]} if record else {}),
         "logreg_probability": float(r["logreg_probability"]),
         f"v{v['challenger']}_challenger_logreg": {
             "high_risk": bool(r["challenger_high_risk"]),
@@ -185,6 +198,28 @@ def fairness():
             "PPV_diff": round(m["summary"]["PPV_diff"], 3),
         }
     return {"split": "test", "fairness_gate": f"EOD <= {cfg.EOD_GATE}", "models": out}
+
+
+@app.post("/feedback")
+def feedback(f: Feedback):
+    """Send the true outcome of an earlier prediction (delayed label), using its request_id."""
+    if not STATE["log"].add_feedback(f.request_id, f.two_year_recid):
+        raise HTTPException(404, "Unknown request_id, or its outcome was already received.")
+    return {"joined": True}
+
+
+@app.post("/api/feedback-batch")
+def feedback_batch(b: FeedbackBatch):
+    """Send many true outcomes at once; returns how many were joined to a prediction."""
+    joined = sum(STATE["log"].add_feedback(i.request_id, i.two_year_recid, publish=False) for i in b.items)
+    STATE["log"].publish()
+    return {"joined": joined, "unknown_or_duplicate": len(b.items) - joined}
+
+
+@app.get("/api/performance")
+def performance():
+    """Live accuracy and per-group fairness (TPR, FPR, PPV, EOD) on predictions whose outcome arrived."""
+    return STATE["log"].performance()
 
 
 @app.get("/api/drift")

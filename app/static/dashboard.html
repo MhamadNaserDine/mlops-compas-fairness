@@ -1135,6 +1135,8 @@ pre.code { margin: 0; font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; ba
   const API_EXAMPLES = {
     "POST /predict": { age: 32, priors_count: 2, c_charge_degree: "F", race: "Caucasian" },
     "POST /what-if": { age: 32, priors_count: 2, c_charge_degree: "F" },
+    "POST /feedback": { request_id: "paste the request_id returned by /predict", two_year_recid: 1 },
+    "POST /api/feedback-batch": { items: [ { request_id: "paste a request_id", two_year_recid: 0 } ] },
     "POST /api/predict-batch": { rows: [
       { age: 32, priors_count: 2, c_charge_degree: "F", race: "African-American" },
       { age: 32, priors_count: 2, c_charge_degree: "F", race: "Caucasian" },
@@ -1150,7 +1152,8 @@ pre.code { margin: 0; font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; ba
           params: (op.parameters || []).filter(p => p.in === "query").map(p => ({ name: p.name, def: p.schema && p.schema.default })),
           hasBody: !!op.requestBody });
       }));
-      const order = ["/api/health", "/predict", "/what-if", "/api/predict-batch", "/fairness", "/api/registry", "/api/sample", "/model-card"];
+      const order = ["/api/health", "/predict", "/what-if", "/api/predict-batch", "/feedback", "/api/feedback-batch",
+        "/api/performance", "/api/drift", "/fairness", "/api/registry", "/api/sample", "/model-card"];
       OPS.sort((a, b) => (order.indexOf(a.path) + 99) % 99 - (order.indexOf(b.path) + 99) % 99 || a.path.localeCompare(b.path));
       $("#ep-list").innerHTML = OPS.map((o, i) => `<button type="button" class="ep" data-ep="${i}" aria-pressed="false">
         <span class="method ${o.method.toLowerCase()}">${o.method}</span><span class="path">${esc(o.path)}</span><span class="sum">${esc(o.summary)}</span></button>`).join("");

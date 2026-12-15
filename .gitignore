@@ -24,3 +24,6 @@ models/
 # Tool caches
 .pytest_cache/
 .ruff_cache/
+
+# Production logs (predictions and delayed labels)
+logs/

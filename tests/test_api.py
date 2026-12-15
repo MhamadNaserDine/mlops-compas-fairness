@@ -1,4 +1,6 @@
 """The FastAPI app, with the models loaded from the MLflow registry."""
+import os
+
 import pytest
 from conftest import needs_registry
 
@@ -11,7 +13,8 @@ PERSON = {"age": 32, "priors_count": 2, "c_charge_degree": "F"}
 
 
 @pytest.fixture(scope="module")
-def client():
+def client(tmp_path_factory):
+    os.environ["COMPAS_LOG_DIR"] = str(tmp_path_factory.mktemp("logs"))   # keep test logs out of logs/
     from app.main import app
     with TestClient(app) as c:      # runs the startup code: loads @champion / @challenger
         yield c
@@ -97,3 +100,25 @@ def test_drift_endpoint_reports_psi_after_enough_traffic(client):
     assert status["window_size"] >= 100 and status["reference_size"] > 1000
     assert {"score", "age", "priors_count", "decision"} <= set(status["signals"])
     assert "drift_psi{signal=\"age\"}" in client.get("/metrics").text
+
+
+def test_delayed_label_is_joined_by_request_id(client):
+    """Course 8: log every prediction with an ID, join the true outcome when it arrives."""
+    body = client.post("/predict", json={**PERSON, "race": "African-American"}).json()
+    rid = body["request_id"]
+    before = client.get("/api/performance").json()["labels_received"]
+    assert client.post("/feedback", json={"request_id": rid, "two_year_recid": 1}).json() == {"joined": True}
+    assert client.post("/feedback", json={"request_id": rid, "two_year_recid": 1}).status_code == 404
+    assert client.get("/api/performance").json()["labels_received"] == before + 1
+
+
+def test_live_fairness_after_enough_labels(client):
+    rows = [{**PERSON, "age": 20 + i % 45, "priors_count": i % 6,
+             "race": "African-American" if i % 2 else "Caucasian"} for i in range(160)]
+    results = client.post("/api/predict-batch", json={"rows": rows}).json()["results"]
+    items = [{"request_id": r["request_id"], "two_year_recid": int(i % 3 == 0)} for i, r in enumerate(results)]
+    assert client.post("/api/feedback-batch", json={"items": items}).json()["joined"] == 160
+    champ = client.get("/api/performance").json()["models"]["champion"]
+    assert champ["equalized_odds_difference"] is not None
+    assert "fpr" in champ["groups"]["Caucasian"]
+    assert 'fairness_eod{alias="champion"}' in client.get("/metrics").text
