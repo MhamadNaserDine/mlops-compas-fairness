@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from compas_fairness import config as cfg
 from compas_fairness import dashboard_data as dd
+from compas_fairness import monitoring
 from compas_fairness.mitigate import TO_PATH
 from compas_fairness.tracking import REGISTERED_MODEL, TRACKING_URI
 from compas_fairness.train_logreg import DECISION_THRESHOLD, FEATURES, MODEL_PATH
@@ -66,6 +67,7 @@ app = FastAPI(
                 "Educational demo only: not for real decisions. Dashboard at /.",
     lifespan=lifespan,
 )
+monitoring.instrument(app)   # Prometheus metrics on /metrics (Course 8)
 
 
 # ---------- Schemas ----------
