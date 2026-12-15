@@ -122,3 +122,15 @@ def test_live_fairness_after_enough_labels(client):
     assert champ["equalized_odds_difference"] is not None
     assert "fpr" in champ["groups"]["Caucasian"]
     assert 'fairness_eod{alias="champion"}' in client.get("/metrics").text
+
+
+def test_admin_reload_keeps_serving_the_same_versions_when_no_alias_moved(client):
+    before = client.get("/api/registry").json()
+    body = client.post("/api/admin/reload").json()
+    assert body["changed"] is False
+    assert body["versions"] == body["previous"]
+    champion = next(v["version"] for v in before["versions"] if "champion" in v["aliases"])
+    assert int(body["versions"]["champion"]) == champion
+    # still scores after the reload
+    r = client.post("/predict", json={**PERSON, "race": "Caucasian"})
+    assert r.status_code == 200

@@ -20,16 +20,22 @@ check, what do I do?**
 - Prometheus alerts: <http://localhost:9090/alerts>
 - API: `/api/drift`, `/api/performance`, `/api/registry`, `/metrics`
 
-**Rolling back = moving the alias (no rebuild, no redeploy).** The API loads `models:/compas-risk@champion`
-at start-up, so after moving the alias, restart the API:
+**Rolling back = moving the alias (no rebuild, no redeploy).** All versions stay in the MLflow
+registry; only `@champion` moves, and the running API reloads it:
 
 ```bash
-uv run python -c "from mlflow import MlflowClient; MlflowClient('sqlite:///mlflow.db').set_registered_model_alias('compas-risk', 'champion', '<previous version>')"
-docker compose restart api     # or restart uv run compas-dashboard
+uv run compas-model status                                    # versions, aliases, EOD, gate, history
+uv run compas-model rollback --reason "FairnessGateBreached" --reload http://localhost:8000
+uv run compas-model promote 4 --reason "retrained, gate passed" --reload http://localhost:8000
+
+# Docker: the registry is inside the container
+docker compose exec api compas-model rollback --reason "..." --reload http://localhost:8000
 ```
 
-The previous version is listed in the MLflow UI (`uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`)
-or at `/api/registry`. Only roll back to a version that **passed the fairness gate** (EOD ≤ 0.10 on the test split).
+The command **refuses** a version that fails the fairness gate (EOD > 0.10 on the test split) or is not a
+ThresholdOptimizer model, never moves `@challenger` (the shadow model), and records who, when and why on the
+model version (`promoted_at`, `promoted_by`, `promotion_reason`) and in the `champion_history` tag.
+If no other version passes the gate, there is nothing safe to roll back to: **retrain** instead.
 
 ---
 
@@ -130,7 +136,7 @@ groups differently: one group's error rates (TPR or FPR) are higher. This is the
 5. Remember the impossibility result: if base rates changed, calibration and equalized odds cannot both hold; decide which one matters.
 
 **Do:**
-- the challenger or the previous champion passes the gate on the **same live labels** → **Roll back** (move `@champion`);
+- the previous champion passes the gate on the **same live labels** → **Roll back**: `compas-model rollback --reason "FairnessGateBreached" --reload <API URL>`;
 - no version passes → **Retrain**: refit the logistic regression and the ThresholdOptimizer on recent labelled data, run the pipeline, and promote only if the CI fairness gate passes;
 - until fixed, flag the decisions for human review. COMPAS scores feed decisions about people.
 

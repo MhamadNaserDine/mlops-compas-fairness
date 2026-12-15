@@ -24,6 +24,7 @@ dependencies = [
 compas-pipeline = "compas_fairness.pipeline:main"
 compas-dashboard = "compas_fairness.serve:main"
 compas-simulate = "compas_fairness.simulate:main"
+compas-model = "compas_fairness.promote:main"
 
 [build-system]
 requires = ["uv_build>=0.12.15,<0.13.0"]

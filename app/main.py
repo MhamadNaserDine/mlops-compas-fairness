@@ -36,18 +36,26 @@ STATIC = Path(__file__).parent / "static"
 STATE: dict = {}
 
 
+def load_models() -> dict:
+    """Load whatever @champion / @challenger point to now (at start-up and on /api/admin/reload)."""
+    client = MlflowClient()
+    versions = {
+        alias: client.get_model_version_by_alias(REGISTERED_MODEL, alias).version
+        for alias in ("champion", "challenger")
+    }
+    champion = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@champion")
+    challenger = mlflow.sklearn.load_model(f"models:/{REGISTERED_MODEL}@challenger")
+    # swap only after both loaded, so a failed reload leaves the old models serving
+    STATE.update(versions=versions, champion=champion, challenger=challenger)
+    monitoring.set_model_info(versions)
+    return versions
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load @champion / @challenger from the MLflow registry and precompute dashboard data."""
     mlflow.set_tracking_uri(TRACKING_URI)
-    client = MlflowClient()
-    STATE["versions"] = {
-        alias: client.get_model_version_by_alias(REGISTERED_MODEL, alias).version
-        for alias in ("champion", "challenger")
-    }
-    monitoring.set_model_info(STATE["versions"])
-    STATE["champion"] = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@champion")
-    STATE["challenger"] = mlflow.sklearn.load_model(f"models:/{REGISTERED_MODEL}@challenger")
+    load_models()
 
     fair = joblib.load(TO_PATH)
     STATE["test_predictions"] = dd.test_predictions(joblib.load(MODEL_PATH), fair)
@@ -281,6 +289,22 @@ def registry():
         })
     versions.sort(key=lambda v: -v["version"])
     return {"name": REGISTERED_MODEL, "versions": versions}
+
+
+@app.post("/api/admin/reload")
+def reload_models():
+    """Reload @champion / @challenger from the registry after an alias move (rollback, promotion).
+
+    No rebuild, no restart: `compas-model rollback --reload http://localhost:8000` calls this.
+    Demo only: a real deployment would protect admin endpoints with authentication.
+    """
+    before = dict(STATE["versions"])
+    try:
+        versions = load_models()
+    except Exception as e:      # registry or model files unavailable: keep serving the old models
+        raise HTTPException(status_code=503, detail=f"reload failed, still serving {before}: {e}") from e
+    STATE["bundle"]["versions"] = versions          # dashboard shows the new version
+    return {"previous": before, "versions": versions, "changed": before != versions}
 
 
 if __name__ == "__main__":
