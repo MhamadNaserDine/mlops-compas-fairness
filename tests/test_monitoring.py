@@ -5,7 +5,7 @@ pytest.importorskip("prometheus_client")
 import pandas as pd  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from prometheus_client import generate_latest  # noqa: E402
+from prometheus_client import REGISTRY  # noqa: E402
 
 from compas_fairness import monitoring  # noqa: E402
 
@@ -76,27 +76,35 @@ def _scored(rows):
     return pd.DataFrame(rows, columns=cols)
 
 
+def _sample(name, **labels):
+    """Current value of one series; independent of how labels are ordered in the text."""
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
 def test_record_predictions_counts_decisions_inputs_and_agreement():
     versions = {"champion": "4", "challenger": "3"}
-    text0 = generate_latest().decode()
+    champ_high_c = {"model_version": "4", "alias": "champion", "group": "Caucasian", "decision": "high"}
+    charge_m_aa = {"group": "African-American", "charge": "M"}
+    before = {
+        "champ": _sample("model_predictions_total", **champ_high_c),
+        "agree": _sample("model_shadow_comparisons_total", agree="true"),
+        "disagree": _sample("model_shadow_comparisons_total", agree="false"),
+        "charge": _sample("model_input_charge_total", **charge_m_aa),
+        "age_count": _sample("model_input_age_count", group="African-American"),
+    }
     monitoring.record_predictions(_scored([
         (32, 2, "F", "Caucasian", 0.459, False, True),          # versions disagree
         (55, 0, "M", "African-American", 0.211, False, False),  # versions agree
     ]), versions)
-    text = generate_latest().decode()
-    champ_high_c = 'model_predictions_total{model_version="4",alias="champion",group="Caucasian",decision="high"}'
-    assert _value(text, champ_high_c) == _value(text0, champ_high_c) + 1
-    for agree, n in (("true", 1), ("false", 1)):
-        key = f'model_shadow_comparisons_total{{agree="{agree}"}}'
-        assert _value(text, key) == _value(text0, key) + n
-    charge = 'model_input_charge_total{group="African-American",charge="M"}'
-    assert _value(text, charge) == _value(text0, charge) + 1
-    assert 'model_score_bucket{group="Caucasian",le="0.5"}' in text
-    assert 'model_input_age_bucket{group="African-American",le="60.0"}' in text
+    assert _sample("model_predictions_total", **champ_high_c) == before["champ"] + 1
+    assert _sample("model_shadow_comparisons_total", agree="true") == before["agree"] + 1
+    assert _sample("model_shadow_comparisons_total", agree="false") == before["disagree"] + 1
+    assert _sample("model_input_charge_total", **charge_m_aa) == before["charge"] + 1
+    assert _sample("model_input_age_count", group="African-American") == before["age_count"] + 1
+    assert _sample("model_score_bucket", group="Caucasian", le="0.5") >= 1
 
 
 def test_model_info_shows_loaded_versions():
     monitoring.set_model_info({"champion": "4", "challenger": "3"})
-    text = generate_latest().decode()
-    assert 'model_info{alias="champion",version="4"} 1.0' in text
-    assert 'model_info{alias="challenger",version="3"} 1.0' in text
+    assert _sample("model_info", alias="champion", version="4") == 1.0
+    assert _sample("model_info", alias="challenger", version="3") == 1.0
